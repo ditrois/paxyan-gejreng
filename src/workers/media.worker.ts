@@ -18,6 +18,7 @@ import {
 import { dimensions, duration, gainAt, projectSchema } from '../lib/project';
 import { drawFrame, drawOverlay } from '../lib/draw';
 import { clipFrames, clipSegments, OUTPUT_FPS } from '../lib/clips';
+import { loadFonts } from '../lib/fonts';
 import type { WorkerRequest, WorkerResult } from '../lib/media';
 
 let canceled = false;
@@ -110,6 +111,7 @@ async function inspect(file: File) {
 }
 
 async function render(data: Extract<WorkerRequest, { kind: 'export' }>) {
+  await loadFonts();
   const p = projectSchema.parse(data.project);
   const input = inputFor(data.file);
   let output: Output | undefined;

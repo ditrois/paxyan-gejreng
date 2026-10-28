@@ -22,6 +22,7 @@ const cueSchema = z
     chords: z.array(chordSchema).max(200),
     timing: z.enum(['estimate', 'aligned', 'manual']).default('estimate'),
     confidence: z.number().min(0).max(1).default(0),
+    section: z.string().max(160).default(''),
   })
   .refine((c) => c.end > c.start, 'Cue end must follow its start')
   .refine(
@@ -34,6 +35,14 @@ export const projectSchema = z
     version: z.literal(1),
     id: z.string().max(100),
     name: z.string().min(1).max(160),
+    song: z
+      .object({
+        title: z.string().max(160),
+        key: z.string().max(40),
+        capo: z.number().int().min(0).max(24),
+        show: z.boolean(),
+      })
+      .default({ title: '', key: '', capo: 0, show: true }),
     source: z
       .object({
         name: z.string().max(500),
@@ -60,6 +69,7 @@ export const projectSchema = z
       chordColor: z.string().regex(/^#[0-9a-f]{6}$/i),
       background: z.number().min(0).max(1),
       bottom: z.number().min(12).max(180),
+      stroke: z.number().min(0).max(4).default(1),
     }),
     aspect: z.enum(['16:9', '9:16', '1:1']),
     fit: z.enum(['contain', 'cover']),
@@ -102,6 +112,7 @@ export function newProject(): Project {
     version: 1,
     id: id(),
     name: 'Untitled session',
+    song: { title: '', key: '', capo: 0, show: true },
     source: null,
     lyrics: '',
     cues: [],
@@ -112,6 +123,7 @@ export function newProject(): Project {
       chordColor: '#d7f78b',
       background: 0.65,
       bottom: 38,
+      stroke: 1,
     },
     aspect: '16:9',
     fit: 'contain',

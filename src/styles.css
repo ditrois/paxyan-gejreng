@@ -1945,6 +1945,27 @@ h1 span {
   color: #bac7ac;
   font-size: 12px;
 }
+.import-preview {
+  max-height: 280px;
+  overflow: auto;
+  margin-block: 12px;
+  padding: 8px;
+  background: #12180f;
+  border-radius: 8px;
+}
+.import-preview > div {
+  display: grid;
+  gap: 4px;
+  padding: 8px;
+  border-bottom: 1px solid #39452c;
+}
+.import-preview code {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.overlay-warning {
+  margin-inline: 6px;
+}
 @media (max-width: 600px) {
   .clip-grid {
     padding-inline: 10px;

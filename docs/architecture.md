@@ -31,6 +31,10 @@ Export samples each segment at 30 fps from its exact start, shortens its last sa
 
 `drawOverlay()` is shared by the visible Canvas and export worker, using identical fonts, cue selection, style values, wrapping and chord positions. `frameRect()` defines fit/fill, normalized horizontal/vertical positioning and zoom in oriented display space. CSS native-video geometry and worker `drawFrame()` use the same rectangle. CanvasSink decodes a bounded pool of source-sized, orientation-corrected canvases before the output transform. Output samples are generated at explicit timestamps; recording the screen in real time is not the export mechanism.
 
+`layout.ts` accepts a text measurement function and returns bounded text/chord rows, stacked collision lanes and explicit overflow warnings. Layouts are cached per immutable project/cue/size. `fonts.ts` loads Noto Sans 600/700 from pinned `@fontsource/noto-sans` 5.2.10 into both document and worker FontFaceSets and Cache Storage, independent of service-worker activation. Export waits for these fonts. The OFL notice is shipped in `public/licenses/`.
+
+ChordPro import retains raw source, section labels, metadata and unknown/malformed content. Ambiguous conversions require an in-app review. A bounded monotonic line match retains unchanged cue/chord IDs and timing; Unicode prefix/suffix anchor mapping preserves unaffected chord anchors during direct edits and marks affected cues for review.
+
 Video decode/render/encode and audio processing run concurrently within each source range. Samples are released and writes awaited for backpressure. MP4 uses trailing metadata (`fastStart: false`) to avoid buffering the entire output in memory. The browser never sends media to a rendering service.
 
 ## Local files and recovery
