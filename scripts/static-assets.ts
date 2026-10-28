@@ -19,6 +19,11 @@ export const securityHeaders = Object.fromEntries(
 );
 
 const runtimeVersion = '1.31.0-dev.20260914-8d85527a0';
+const installedRuntime = JSON.parse(
+  readFileSync(resolve('node_modules/onnxruntime-web/package.json'), 'utf8'),
+).version;
+if (installedRuntime !== runtimeVersion)
+  throw new Error('Review and pin the ONNX runtime version before changing its asset loader.');
 const filename = 'ort-wasm-simd-threaded.asyncify.wasm';
 const bytes = readFileSync(resolve('node_modules/onnxruntime-web/dist', filename));
 const digest = createHash('sha256').update(bytes).digest('hex');

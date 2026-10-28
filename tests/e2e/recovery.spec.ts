@@ -2,8 +2,12 @@ import { expect, test, type Page } from '@playwright/test';
 import { readFile } from 'node:fs/promises';
 import path from 'node:path';
 import type { JobContext } from '../../src/lib/jobs';
+import type { Cue } from '../../src/lib/project';
 
-type ProbedWorker = Worker & { request?: { kind?: string; context: JobContext }; dead?: boolean };
+type ProbedWorker = Worker & {
+  request?: { kind?: string; context: JobContext; cues?: Cue[] };
+  dead?: boolean;
+};
 type Host = Window & {
   workers: ProbedWorker[];
   holdKind?: string;
@@ -18,7 +22,7 @@ async function probe(page: Page) {
     host.pickerCalls = 0;
     Object.defineProperty(window, 'showSaveFilePicker', { value: undefined, configurable: true });
     class Probed extends Original {
-      request?: { kind?: string; context: JobContext };
+      request?: { kind?: string; context: JobContext; cues?: Cue[] };
       dead = false;
       constructor(url: string | URL, options?: WorkerOptions) {
         super(url, options);
@@ -319,4 +323,112 @@ test('storage preflight and stalled workers exit processing without losing edits
   ).toBeVisible();
   await expect(page.locator('.job-panel')).toHaveCount(0);
   await expect(page.getByRole('button', { name: 'Export video', exact: true })).toBeEnabled();
+});
+
+test('a failed save after corrupt-current recovery preserves the last complete backup', async ({
+  page,
+}) => {
+  page.on('dialog', (d) => d.accept());
+  await open(page);
+  await page.getByLabel('Lyrics with chords').fill('[C]Preserve my last good snapshot');
+  await page.getByRole('button', { name: 'Apply lyrics', exact: true }).click();
+  await expect(page.getByText('Saved on this device', { exact: true })).toBeVisible();
+  const saved = await page.evaluate(async () => {
+    const root = await navigator.storage.getDirectory();
+    const good = await (await (await root.getFileHandle('recovery.json')).getFile()).text();
+    for (const [name, text] of [
+      ['recovery.previous.json', good],
+      ['recovery.json', '{broken'],
+    ]) {
+      const writer = await (await root.getFileHandle(name, { create: true })).createWritable();
+      await writer.write(text);
+      await writer.close();
+    }
+    return good;
+  });
+  await page.addInitScript(() => {
+    const original = FileSystemFileHandle.prototype.createWritable;
+    FileSystemFileHandle.prototype.createWritable = function (...args) {
+      if (this.name === 'recovery.json')
+        return Promise.reject(new DOMException('Simulated disk full', 'QuotaExceededError'));
+      return original.apply(this, args);
+    };
+  });
+  await page.reload();
+  await expect(page.getByLabel('Lyrics with chords')).toHaveValue(
+    '[C]Preserve my last good snapshot',
+  );
+  await expect(
+    page.getByText('Recovery unavailable — save a JSON backup', { exact: true }),
+  ).toBeVisible();
+  const previous = await page.evaluate(async () =>
+    (
+      await (
+        await (await navigator.storage.getDirectory()).getFileHandle('recovery.previous.json')
+      ).getFile()
+    ).text(),
+  );
+  expect(previous).toBe(saved);
+  await page.reload();
+  await expect(page.getByLabel('Lyrics with chords')).toHaveValue(
+    '[C]Preserve my last good snapshot',
+  );
+});
+
+test('alignment rejects changed raw lyrics while unrelated audio edits preserve source timing', async ({
+  page,
+}) => {
+  await probe(page);
+  await open(page);
+  await page.getByLabel('Lyrics with chords').fill('[C]Original words');
+  await page.getByRole('button', { name: 'Apply lyrics', exact: true }).click();
+  await page.evaluate(() => {
+    (window as unknown as Host).holdKind = 'align';
+  });
+  const start = async () => {
+    await page.getByRole('button', { name: 'Auto-sync', exact: true }).click();
+    await page.getByRole('button', { name: 'Start local sync', exact: true }).click();
+    await expect
+      .poll(() =>
+        page.evaluate(
+          () =>
+            (window as unknown as Host).workers.filter((w) => !w.dead && w.request?.cues).length,
+        ),
+      )
+      .toBe(1);
+  };
+  const complete = () =>
+    page.evaluate(() => {
+      const worker = (window as unknown as Host).workers.find((w) => !w.dead && w.request?.cues)!;
+      const request = worker.request!;
+      worker.onmessage?.call(
+        worker,
+        new MessageEvent('message', {
+          data: {
+            kind: 'complete',
+            stage: 'complete',
+            context: request.context,
+            cues: request.cues!.map((c) => ({ ...c, timing: 'aligned', confidence: 1 })),
+          },
+        }),
+      );
+    });
+  await start();
+  await page.getByLabel('Lyrics with chords').fill('[G]Changed raw words');
+  await complete();
+  await expect(
+    page.getByRole('alert').filter({ hasText: 'changed during analysis' }),
+  ).toBeVisible();
+  await expect(page.getByLabel('Lyrics with chords')).toHaveValue('[G]Changed raw words');
+  await expect(page.locator('.cue-summary')).toContainText('Original words');
+  await expect(page.locator('.timing-aligned')).toHaveCount(0);
+  await page.getByRole('button', { name: 'Apply lyrics', exact: true }).click();
+  await start();
+  await page.getByRole('tab', { name: 'Video', exact: true }).click();
+  await page.getByLabel('Audio volume', { exact: true }).press('ArrowLeft');
+  await complete();
+  await expect(page.getByText('Matched 1/1 lines.', { exact: false })).toBeVisible();
+  await page.getByRole('tab', { name: 'Lyrics & chords', exact: true }).click();
+  await expect(page.locator('.timing-aligned')).toHaveCount(1);
+  await expect(page.locator('.cue-summary')).toContainText('Changed raw words');
 });

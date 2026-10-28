@@ -50,7 +50,7 @@ To roll back, select the exact preceding **archive-backed** saved Site version a
 - [x] Real offline export, cancel/retry, file-handle finalization, worker/quota/permission/stall failures exercised locally.
 - [x] Generated 60/599-second resource runs and independently decoded parity/audio checks recorded.
 - [x] Runtime versions, font/library/model licenses and security/header decisions documented.
-- [x] Clean local install, lint, build, 37 core and 30 browser checks passed; post-hardening cold/warm inference report is versioned.
+- [x] Clean local install, lint, build, 37 core and 32 browser checks passed; post-hardening cold/warm inference report is versioned.
 - [ ] Private static publication and its authenticated hosted smoke checks recorded on #23.
 - [ ] Rights-cleared English/Indonesian singing corpus with annotated boundaries/correction effort; candidate 90% within ±500 ms evaluated on representative hardware (#3).
 - [ ] Physical target-browser/device, screen-reader/manual accessibility checks and three real guitar-creator pilots (#21/#23).

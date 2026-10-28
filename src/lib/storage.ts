@@ -35,7 +35,15 @@ export async function saveRecovery(project: Project, known: string | null): Prom
       'Another tab changed recovery. Save a JSON backup, then reload before continuing.',
     );
   await retainProject(project);
+  let completeCurrent = false;
   if (current) {
+    try {
+      completeCurrent = projectSchema.safeParse(JSON.parse(current)).success;
+    } catch {
+      /* Never replace the last good backup with a corrupt current file. */
+    }
+  }
+  if (completeCurrent && current) {
     await writeText(await dir.getFileHandle('recovery.previous.json', { create: true }), current);
   }
   const raw = JSON.stringify(project);
