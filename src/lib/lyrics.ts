@@ -1,67 +1,141 @@
-import { id, type Cue } from './project';
+import { id, type Cue, type Project } from './project';
 
 export const example = `[C]A little light across the [G]water\n[Am]A melody to bring us [F]home\n[C]Every string becomes a [G]story\n[F]Every note a place to [C]go`;
 const chord =
-  /^[A-G](?:#|b)?(?:m(?:aj)?|M|dim|aug|sus|add)?[0-9]*(?:\([^\]]*\))?(?:\/[A-G](?:#|b)?)?$/;
-export function parseLyrics(raw: string, seconds: number): { cues: Cue[]; warnings: string[] } {
+  /^[A-G](?:#|b)?(?:(?:maj|min|dim|aug|sus|add|no|m|M)|\d+|[#b]\d+|\([^\]]+\)|[+°ø-])*(?:\/[A-G](?:#|b)?)?$/;
+const isChord = (text: string) => chord.test(text.replaceAll('♯', '#').replaceAll('♭', 'b'));
+export interface LyricImport {
+  cues: Cue[];
+  warnings: string[];
+  metadata: Partial<Project['song']>;
+  review: boolean;
+}
+export function parseLyrics(raw: string, seconds: number): LyricImport {
   const lines = raw.replace(/\r/g, '').split('\n');
-  const warnings: string[] = [];
-  const result: { text: string; chords: Cue['chords'] }[] = [];
+  const warnings: string[] = [],
+    metadata: Partial<Project['song']> = {};
+  const result: { text: string; chords: Cue['chords']; section: string }[] = [];
+  let section = '',
+    review = false;
   for (let i = 0; i < lines.length; i++) {
     let line = lines[i];
-    if (
-      !line.trim() ||
-      /^\s*\{.*\}\s*$/.test(line) ||
-      /^\s*\[(?:verse|chorus|bridge|intro|outro|instrumental)[^\]]*\]\s*$/i.test(line)
-    )
-      continue;
-    const tokens = line.trim().split(/\s+/);
-    if (
-      !line.includes('[') &&
-      tokens.length &&
-      tokens.every((t) => chord.test(t)) &&
-      lines[i + 1]?.trim()
-    ) {
-      const lyric = lines[++i];
-      const events: { symbol: string; offset: number }[] = [];
-      for (const match of line.matchAll(/\S+/g))
-        events.push({
-          symbol: match[0],
-          offset: Math.min(Array.from(lyric).length, Array.from(line.slice(0, match.index)).length),
-        });
-      result.push({ text: lyric, chords: events.map((e) => ({ ...e, id: id(), at: 0 })) });
-      warnings.push('Converted chords above lyrics. Check their word anchors in the preview.');
+    if (!line.trim()) continue;
+    const directive = line.match(/^\s*\{(title|t|key|capo):\s*(.*?)\}\s*$/i);
+    if (directive) {
+      const name = directive[1].toLowerCase(),
+        value = directive[2];
+      if (name === 'capo') {
+        if (/^\d+$/.test(value) && Number(value) <= 24) metadata.capo = Number(value);
+        else {
+          warnings.push(
+            'Capo must be a whole number from 0 to 24; the directive remains editable text.',
+          );
+          review = true;
+        }
+      } else metadata[name === 't' ? 'title' : (name as 'title' | 'key')] = value;
+      if (name !== 'capo' || metadata.capo !== undefined) continue;
+    }
+    const label = line.match(
+      /^\s*\[((?:verse|chorus|bridge|intro|outro|instrumental)[^\]]*)\]\s*$/i,
+    );
+    const block = line.match(/^\s*\{(start_of_|end_of_)(chorus|verse|bridge)\}\s*$/i);
+    if (label) {
+      section = label[1];
       continue;
     }
-    let text = '';
+    if (block) {
+      section = block[1].toLowerCase() === 'start_of_' ? block[2] : '';
+      continue;
+    }
+    if (/^\s*\{/.test(line)) {
+      warnings.push('An unsupported or malformed directive remains editable lyric text.');
+      review = true;
+    }
+    const tokens = line.trim().split(/\s+/);
+    const bare = !line.includes('[') && tokens.length > 0 && tokens.every(isChord);
+    const next = lines[i + 1];
+    if (
+      bare &&
+      next?.trim() &&
+      !next.trim().split(/\s+/).every(isChord) &&
+      !/^\s*[\[{]/.test(next)
+    ) {
+      const lyric = lines[++i];
+      const chords = [...line.matchAll(/\S+/g)].map((match) => ({
+        id: id(),
+        symbol: match[0],
+        offset: Math.min(Array.from(lyric).length, Array.from(line.slice(0, match.index)).length),
+        at: 0,
+      }));
+      result.push({ text: lyric, chords, section });
+      warnings.push(
+        'Converted chords above lyrics. Review spacing and word anchors before applying.',
+      );
+      review = true;
+      continue;
+    }
+    if (bare) {
+      result.push({
+        text: '',
+        chords: tokens.map((symbol) => ({ id: id(), symbol, offset: 0, at: 0 })),
+        section,
+      });
+      review = true;
+      warnings.push('A chord-only row was preserved for instrumental timing.');
+      continue;
+    }
+    let text = '',
+      cursor = 0;
     const chords: Cue['chords'] = [];
-    let cursor = 0;
     for (const match of line.matchAll(/\[([^\]]+)\]/g)) {
       text += line.slice(cursor, match.index);
       const symbol = match[1];
-      if (!chord.test(symbol)) warnings.push(`Check chord “${symbol}”; it has been preserved.`);
+      if (!isChord(symbol)) {
+        warnings.push(`Check chord “${symbol}”; it has been preserved.`);
+        review = true;
+      }
       chords.push({ id: id(), symbol, offset: Array.from(text).length, at: 0 });
       cursor = match.index! + match[0].length;
     }
     text += line.slice(cursor);
-    if (line.includes('[') && !line.includes(']'))
-      warnings.push('An unmatched bracket was kept as lyric text.');
-    if (text.trim() || chords.length) result.push({ text, chords });
+    if (/[\[\]]/.test(text)) {
+      warnings.push('Empty or unmatched chord brackets were kept as editable lyric text.');
+      review = true;
+    }
+    if (text.trim() || chords.length) result.push({ text, chords, section });
   }
+  if (
+    result.length > 1500 ||
+    result.some(
+      (row) =>
+        row.text.length > 4000 ||
+        row.chords.length > 200 ||
+        row.chords.some((ch) => ch.symbol.length > 40),
+    )
+  )
+    throw new Error(
+      'Split long input into at most 1,500 cues, 4,000 characters per cue and 200 chords with labels up to 40 characters.',
+    );
   const step = Math.max(0.01, seconds) / Math.max(1, result.length);
-  const cues = result.map((r, i): Cue => ({
+  const cues = result.map((row, i): Cue => ({
     id: id(),
-    text: r.text,
+    text: row.text,
+    section: row.section,
     start: i * step,
     end: (i + 1) * step,
     timing: 'estimate',
     confidence: 0,
-    chords: r.chords.map((c) => ({
-      ...c,
-      at: i * step + (Array.from(r.text).length ? c.offset / Array.from(r.text).length : 0) * step,
+    chords: row.chords.map((ch, j) => ({
+      ...ch,
+      at:
+        i * step +
+        (row.text.length
+          ? ch.offset / Array.from(row.text).length
+          : j / Math.max(1, row.chords.length)) *
+          step,
     })),
   }));
-  return { cues, warnings: [...new Set(warnings)] };
+  return { cues, warnings: [...new Set(warnings)], metadata, review };
 }
 
 export interface Word {

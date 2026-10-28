@@ -29,7 +29,7 @@ npm run preview
 ## Use the editor
 
 1. Open a local video. Import reads metadata and generates waveform peaks without uploading the file.
-2. Paste ChordPro lyrics, such as `[Am]A little light across the [G]water`, and click **Apply lyrics**. Chords above lyric lines also have a reviewed conversion path.
+2. Paste ChordPro lyrics, such as `[Am]A little light across the [G]water`, and click **Apply lyrics**. Chords above lyric lines, unknown tokens and ambiguous chord-only rows open a review before applying. `{title: Song}`, `{key: C}` and `{capo: 2}` import optional song details; section labels remain attached to cues. Malformed/unsupported directives remain editable text.
 3. New cues initially use **estimated spacing**. Auto-sync offers on-device Whisper timing; each cue remains marked for review until aligned or manually edited. Open a cue to change source-time boundaries, text, chord positions, or chord timestamps.
 4. Style the bottom overlay. In **Edited clips**, drag clips to reorder and their edges to trim. The Video panel also offers numeric trim, split, repeat, delete, aspect ratio, fit/center crop, volume/mute, and fades. Edits preserve the original source file. Undo/redo is available.
 5. Save a `.guitarproject.json` backup. Reopen it and select the original video to relink. The full-file SHA-256 identity check detects a changed source; it never silently applies timings to another video.
@@ -65,6 +65,10 @@ Switch from **Edited clips** to **Lyrics & chord timing**. This view plays the o
 - Use **Shift all** to apply one global timing offset. The applied offset is clamped uniformly to keep all events inside the source, and the actual shift is reported.
 
 Overlapping lines and chord events outside their parent lyric interval are highlighted for review. The first matching lyric line is shown when intervals overlap; an attached chord is visible while its parent line is active. Use a chord-only line such as `[Am]` for instrumental sections. Numeric controls remain available for precise corrections.
+
+Reapplying source text preserves the IDs and timing of unchanged lines, including repeated lines in sequence. Changes to a line or its chords require review. Direct line-text edits keep chord IDs/times and move unaffected Unicode anchors with their words. The pasted source and edited cue text are both kept in project JSON.
+
+Style includes title/key/capo, text outline, colors, background and margins. Preview and export load the same bundled Noto Sans fonts (SIL Open Font License, available at `/licenses/noto-sans-OFL.txt`). Crowded chords use stacked lanes above their word anchors. Overlong/crowded cues show visible layout warnings; text remains in the project even if a preview must reduce size or omit overflowing rows. Split these cues before a final export.
 
 Continuous text/slider edits are grouped into one undo step per field-focus session. Paused typing still autosaves. Transient pointer changes are saved after release so Escape can cancel them safely. Reload and JSON backups retain committed cue/chord times.
 

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import {
   AudioLines,
   Check,
@@ -55,8 +55,10 @@ import {
   type Project,
   type Cue,
 } from './lib/project';
-import { example, parseLyrics } from './lib/lyrics';
-import { drawOverlay } from './lib/draw';
+import { example, parseLyrics, type LyricImport } from './lib/lyrics';
+import { editCueText, reconcileCues, serializeCue } from './lib/lyric-edit';
+import { drawOverlay, layoutFor } from './lib/draw';
+import { loadFonts } from './lib/fonts';
 import {
   exportSupport,
   mediaWorker,
@@ -144,6 +146,9 @@ export default function App() {
   const [saveState, setSaveState] = useState('Starting local recovery…');
   const [showExport, setShowExport] = useState(false);
   const [showAlign, setShowAlign] = useState(false);
+  const [importPreview, setImportPreview] = useState<LyricImport | null>(null);
+  const [fontsReady, setFontsReady] = useState(false);
+  const fontsLoaded = useRef(false);
   const [gpu, setGpu] = useState(false);
   const [format, setFormat] = useState<Format>('webm');
   const [support, setSupport] = useState<Record<Format, boolean> | null>(null);
@@ -174,6 +179,22 @@ export default function App() {
   const pendingText = draft !== p.lyrics;
   const canUndo = past.length > 0 || (gesture !== null && gesture.project !== p);
   const notice = useCallback((s: string) => setToast(s), []);
+  useEffect(() => {
+    let active = true;
+    void loadFonts()
+      .then(() => {
+        if (active) {
+          fontsLoaded.current = true;
+          setFontsReady(true);
+        }
+      })
+      .catch((error) => {
+        if (active) notice(explain(error));
+      });
+    return () => {
+      active = false;
+    };
+  }, [notice]);
   const update = (fn: (next: Project) => void) => {
     try {
       const next = structuredClone(p);
@@ -383,7 +404,7 @@ export default function App() {
       if (ctx) {
         const d = dimensions(current);
         ctx.clearRect(0, 0, d.width, d.height);
-        if (modeRef.current === 'timing' || current.clips.length)
+        if (fontsLoaded.current && (modeRef.current === 'timing' || current.clips.length))
           drawOverlay(ctx, current, element.currentTime, d.width, d.height);
       }
       const gain =
@@ -533,7 +554,9 @@ export default function App() {
           edit((project) => {
             project.source = source;
             project.clips = [{ id: id(), start: 0, end: data.info.duration }];
-            project.cues = parseLyrics(project.lyrics, data.info.duration).cues;
+            const parsed = parseLyrics(project.lyrics, data.info.duration);
+            project.cues = parsed.cues;
+            project.song = { ...project.song, ...parsed.metadata };
             if (project.name === 'Untitled session')
               project.name = next.name.replace(/\.[^.]+$/, '');
           });
@@ -560,24 +583,30 @@ export default function App() {
       notice('Open your source video first.');
       return;
     }
-    if (
-      p.cues.some((c) => c.timing !== 'estimate') &&
-      !window.confirm(
-        'Replace the current cues and their timing with this text? You can undo this change.',
-      )
-    )
-      return;
-    const result = parseLyrics(draft, p.source.duration);
+    try {
+      const result = parseLyrics(draft, p.source.duration);
+      if (result.review) {
+        setImportPreview(result);
+        return;
+      }
+      commitLyrics(result);
+    } catch (error) {
+      notice(explain(error));
+    }
+  }
+  function commitLyrics(result: LyricImport) {
     if (
       update((next) => {
         next.lyrics = draft;
-        next.cues = result.cues;
+        next.cues = reconcileCues(next.cues, result.cues);
+        next.song = { ...next.song, ...result.metadata };
       })
     )
       notice(
         result.warnings.join(' ') ||
           `${result.cues.length} lyric lines added with estimated spacing. Auto-sync or adjust their timing.`,
       );
+    setImportPreview(null);
   }
   async function openProject(next: File) {
     try {
@@ -1117,12 +1146,12 @@ export default function App() {
                                   aria-label={`Line ${index + 1} text`}
                                   value={cue.text}
                                   onChange={(e) =>
-                                    setCue(cue, (c) => {
-                                      c.text = e.target.value;
-                                      c.chords = c.chords.map((ch) => ({
-                                        ...ch,
-                                        offset: Math.min(ch.offset, Array.from(c.text).length),
-                                      }));
+                                    update((next) => {
+                                      const index = next.cues.findIndex((c) => c.id === cue.id);
+                                      next.cues[index] = editCueText(
+                                        next.cues[index],
+                                        e.target.value,
+                                      );
                                     })
                                   }
                                 />
@@ -1215,6 +1244,47 @@ export default function App() {
             )}
             {tab === 'style' && (
               <>
+                <Section title="Song details">
+                  {(['title', 'key'] as const).map((field) => (
+                    <label className="field" key={field}>
+                      {field === 'title' ? 'Title' : 'Key'}
+                      <HistoryInput
+                        aria-label={field === 'title' ? 'Song title' : 'Song key'}
+                        maxLength={field === 'title' ? 160 : 40}
+                        value={p.song[field]}
+                        onChange={(event) =>
+                          edit((next) => {
+                            next.song[field] = event.target.value;
+                          })
+                        }
+                      />
+                    </label>
+                  ))}
+                  <NumberField
+                    label="Capo"
+                    value={p.song.capo}
+                    max={24}
+                    step={1}
+                    onCommit={(value) =>
+                      update((next) => {
+                        next.song.capo = value;
+                      })
+                    }
+                  />
+                  <label className="check-field">
+                    <HistoryInput
+                      type="checkbox"
+                      aria-label="Show song details"
+                      checked={p.song.show}
+                      onChange={(event) =>
+                        edit((next) => {
+                          next.song.show = event.target.checked;
+                        })
+                      }
+                    />
+                    Show title, key and capo
+                  </label>
+                </Section>
                 <Section title="Make it yours">
                   <div className="preset-grid">
                     {[
@@ -1286,6 +1356,22 @@ export default function App() {
                   </div>
                 </Section>
                 <Section title="Readability">
+                  <label className="range-field">
+                    Text outline <span>{p.style.stroke}px</span>
+                    <HistoryInput
+                      aria-label="Text outline"
+                      type="range"
+                      min={0}
+                      max={4}
+                      step={0.5}
+                      value={p.style.stroke}
+                      onChange={(event) =>
+                        edit((next) => {
+                          next.style.stroke = +event.target.value;
+                        })
+                      }
+                    />
+                  </label>
                   <label className="range-field">
                     Background <span>{Math.round(p.style.background * 100)}%</span>
                     <HistoryInput
@@ -1737,6 +1823,14 @@ export default function App() {
             </div>
           </section>
 
+          <OverlayWarnings
+            project={p}
+            cue={
+              p.cues.find((c) => c.id === selectedCue) ??
+              p.cues.find((c) => sourceTime >= c.start && sourceTime < c.end)
+            }
+            ready={fontsReady}
+          />
           <div className="timeline-switch" role="group" aria-label="Timeline view">
             <Button
               variant={timelineMode === 'edit' ? 'primary' : 'ghost'}
@@ -1834,6 +1928,33 @@ export default function App() {
               : 'Working on your device. Keep this tab open.'}
           </small>
         </div>
+      )}
+      {importPreview && (
+        <Modal title="Review lyric import" onClose={() => setImportPreview(null)}>
+          <p className="muted small">
+            Check converted spacing, unknown chords and instrumental rows. Unchanged lines keep
+            their source timing; changed lines need review.
+          </p>
+          {importPreview.warnings.map((message) => (
+            <p className="subtle-warning" key={message}>
+              {message}
+            </p>
+          ))}
+          <div className="import-preview">
+            {importPreview.cues.map((cue, index) => (
+              <div key={cue.id}>
+                <small>{cue.section || `Line ${index + 1}`}</small>
+                <code>{serializeCue(cue)}</code>
+              </div>
+            ))}
+          </div>
+          <div className="modal-actions">
+            <Button onClick={() => setImportPreview(null)}>Back to text</Button>
+            <Button variant="primary" onClick={() => commitLyrics(importPreview)}>
+              Use these lyrics
+            </Button>
+          </div>
+        </Modal>
       )}
       {showAlign && (
         <Modal title="Find your rhythm" onClose={() => setShowAlign(false)}>
@@ -1937,6 +2058,33 @@ export default function App() {
         </Modal>
       )}
     </div>
+  );
+}
+
+function OverlayWarnings({
+  project,
+  cue,
+  ready,
+}: {
+  project: Project;
+  cue: Cue | undefined;
+  ready: boolean;
+}) {
+  const warnings = useMemo(() => {
+    if (!ready || !cue) return [];
+    const ctx = document.createElement('canvas').getContext('2d');
+    if (!ctx) return [];
+    const { width, height } = dimensions(project);
+    return layoutFor(ctx, project, cue, width, height).warnings;
+  }, [project, cue, ready]);
+  return (
+    <>
+      {warnings.map((message) => (
+        <p className="subtle-warning overlay-warning" role="alert" key={message}>
+          {message}
+        </p>
+      ))}
+    </>
   );
 }
 

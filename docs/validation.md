@@ -57,3 +57,7 @@ The clip-timeline follow-up uses the same Node 24/Playwright Chrome for Testing 
 Normalized x/y position and 1–3× zoom share one display-space rectangle between native CSS preview and the worker renderer. Project version one gains a defaulted `framing` object, so existing files keep their centered view. Keyboard/sliders group undo by focus, and framing persists after save/reopen/relink without changing source-time cues.
 
 Core geometry/default-validation tests and actual browser exports exercise a landscape source at 720 × 720 and a genuine 90° display-matrix H.264 source at 1080 × 1920. Independent decoded sample colors are compared with native video geometry (mean channel error below 20/255). The rotated source is detected as 360 × 640; silent input remains silent. Broad device/long-input performance remains a separate gate.
+
+## Lyric import and bounded layout
+
+Production build, **34 core tests** and **17 browser tests** passed after adding reviewed import, metadata, stable line/chord anchors and bundled fonts. Core tests cover extended/slash chords, CRLF/Unicode, unknown/malformed directives, chord-only rows, repeated lines, word-anchor movement, stacked chord lanes and bounded overflow without modifying the saved text. Browser tests verify conversion review before commit, retained manual IDs/times after an inserted line, metadata controls, visible long-cue warnings and real worker export with cached fonts while offline. Existing independently decoded glyph/geometry/audio checks pass with the new renderer.
