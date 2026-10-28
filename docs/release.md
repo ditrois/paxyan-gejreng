@@ -50,9 +50,12 @@ To roll back, select the exact preceding **archive-backed** saved Site version a
 - [x] Real offline export, cancel/retry, file-handle finalization, worker/quota/permission/stall failures exercised locally.
 - [x] Generated 60/599-second resource runs and independently decoded parity/audio checks recorded.
 - [x] Runtime versions, font/library/model licenses and security/header decisions documented.
-- [x] Clean local install, lint, build, 37 core and 32 browser checks passed; post-hardening cold/warm inference report is versioned.
-- [ ] Private static publication and its authenticated hosted smoke checks recorded on #23.
+- [x] Clean local install, lint, build, 37 core and 33 browser checks passed; post-hardening cold/warm inference report is versioned.
+- [x] Private static publication and owner-authorized hosted online editing/export checks recorded on #23.
+- [ ] Hosted offline use verified with an actual owner-cookie session (API authorization is not attached to the browser-internal initial service-worker fetch).
 - [ ] Rights-cleared English/Indonesian singing corpus with annotated boundaries/correction effort; candidate 90% within ±500 ms evaluated on representative hardware (#3).
 - [ ] Physical target-browser/device, screen-reader/manual accessibility checks and three real guitar-creator pilots (#21/#23).
+
+The initial successful private deployment is recorded in `public/release.json` as a historical baseline (canonical/Site source commits, saved version/deployment IDs and build digests). Later releases preserve that baseline rather than representing it as the current deployment. The browser update regression builds two actual static artifacts, keeps a new worker waiting while unapplied text survives, closes all tabs after committing, restores the saved project offline under the new shell, and switches back to the earlier shell without clearing local projects or either retained shell cache. Native saved-version rollout/rollback results are recorded on #23.
 
 A preview may be published for evaluation while these final beta acceptance gates stay open. Do not close roadmap #1 or represent unmeasured creator/device/accuracy gates as complete.

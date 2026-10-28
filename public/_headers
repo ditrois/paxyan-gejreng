@@ -20,3 +20,5 @@
   Cache-Control: no-cache
 /favicon.svg
   Cache-Control: no-cache
+/release.json
+  Cache-Control: no-cache

@@ -1,0 +1,15 @@
+{
+  "schemaVersion": 1,
+  "baseline": {
+    "date": "2026-10-28",
+    "audience": "owner-private",
+    "url": "https://chordcut-ditrois-studio.dearaspen34.chatgpt.site",
+    "githubCommit": "cee0d800043bf6a698b09a40b59384799d504a24",
+    "siteSourceCommit": "0653c2ef23f07c1f0a684aea81206acd95018144",
+    "savedVersion": "appgprj_6ae22ab30fe88191936d37ef1dbfebd8~appgver_9f44dcaf71448191a4fecdfdbb4df801",
+    "deployment": "appgdep_6ae236e999e881918071053335d7f825",
+    "shellVersion": "fe974bbbc847c314",
+    "indexSha256": "afc6cbccb20daffce89b193fe99997d8a7538e7f5cd7b77600bddaa2b8977802",
+    "verification": "Native deployment succeeded; clean local checks passed (37 core, 32 browser). Authenticated hosted workflow/creator acceptance remain on issues #3/#9/#21/#23."
+  }
+}

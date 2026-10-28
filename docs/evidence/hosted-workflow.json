@@ -1,0 +1,45 @@
+{
+  "offlineVerified": false,
+  "httpFailures": [
+    {
+      "path": "/sw.js",
+      "status": 401
+    },
+    {
+      "path": "/sw.js",
+      "status": 401
+    },
+    {
+      "path": "/sw.js",
+      "status": 401
+    }
+  ],
+  "kind": "authenticated-private-hosted-workflow",
+  "origin": "https://chordcut-ditrois-studio.dearaspen34.chatgpt.site",
+  "httpStatus": 200,
+  "browser": "156.0.8078.4",
+  "workflow": [
+    "local video import",
+    "lyric/chord timing edit",
+    "square framing",
+    "trim/repeat/undo/redo",
+    "JSON backup/reopen/relink",
+    "OPFS reload recovery",
+    "local WebM export (online)",
+    "online reload"
+  ],
+  "output": {
+    "video": "vp9",
+    "audio": "opus",
+    "width": 720,
+    "height": 720,
+    "duration": 10.02
+  },
+  "blockedExternalRequests": 0,
+  "nonGetRequests": 0,
+  "indexedDBDisabled": true,
+  "cache": {
+    "removedOwnerHeaders": 0
+  },
+  "limitations": "Generated source, one cloud Chromium configuration; not a singing/physical-device/creator pilot. The existing owner API authorization reaches the editor but is not attached to the browser-internal initial service-worker script request; /sw.js returns401, so authenticated-cookie hosted offline verification remains pending."
+}

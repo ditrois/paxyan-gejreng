@@ -24,8 +24,15 @@ async function probe(page: Page) {
     class Probed extends Original {
       request?: { kind?: string; context: JobContext; cues?: Cue[] };
       dead = false;
+      stub: string | undefined;
       constructor(url: string | URL, options?: WorkerOptions) {
-        super(url, options);
+        const stub = host.holdKind
+          ? URL.createObjectURL(
+              new Blob(['self.onmessage = () => {};'], { type: 'text/javascript' }),
+            )
+          : undefined;
+        super(stub ?? url, options);
+        this.stub = stub;
         host.workers.push(this);
       }
       postMessage(message: unknown, options?: Transferable[] | StructuredSerializeOptions) {
@@ -37,6 +44,7 @@ async function probe(page: Page) {
       terminate() {
         this.dead = true;
         super.terminate();
+        if (this.stub) URL.revokeObjectURL(this.stub);
       }
     }
     window.Worker = Probed;
@@ -206,9 +214,87 @@ test('reload marks a local export interrupted and permits fresh export after sou
       return false;
     }
   });
+  const jobId = await page.evaluate(
+    () =>
+      (window as unknown as Host).workers.find((w) => !w.dead && w.request?.kind === 'export')!
+        .request!.context.jobId,
+  );
+  await page.evaluate(async (id) => {
+    const root = await navigator.storage.getDirectory();
+    const writer = await (
+      await root.getFileHandle(`chordcut-export-${id}.webm`, { create: true })
+    ).createWritable();
+    await writer.write('known partial');
+    await writer.close();
+  }, jobId);
+  const blocker = await page.context().newPage();
+  await blocker.goto('/');
+  await expect(blocker.locator('.app-shell')).toHaveAttribute('aria-busy', 'false');
+  await blocker.evaluate(() => {
+    const host = window as unknown as {
+      releaseHeavy?: () => void;
+      heavyDone?: Promise<void>;
+      holding?: boolean;
+    };
+    host.heavyDone = navigator.locks.request('chordcut-heavy', async () => {
+      host.holding = true;
+      await new Promise<void>((resolve) => {
+        host.releaseHeavy = resolve;
+      });
+    });
+  });
+  await expect
+    .poll(() => blocker.evaluate(() => (window as unknown as { holding?: boolean }).holding))
+    .toBe(true);
   await page.reload();
-  await expect(page.getByText('Local processing was interrupted', { exact: false })).toBeVisible();
+  await expect(
+    page.getByText('Previous local processing did not resume', { exact: false }),
+  ).toBeVisible();
+  expect(
+    await page.evaluate(async (id) => {
+      try {
+        await (await navigator.storage.getDirectory()).getFileHandle(`chordcut-export-${id}.webm`);
+        return true;
+      } catch {
+        return false;
+      }
+    }, jobId),
+  ).toBe(true); // Busy cleanup must not remove another active tab's files.
+  await blocker.evaluate(async () => {
+    const host = window as unknown as { releaseHeavy: () => void; heavyDone: Promise<void> };
+    host.releaseHeavy();
+    await host.heavyDone;
+  });
+  await blocker.close();
+  await page.reload();
+  await expect(
+    page.getByText('Previous local processing did not resume', { exact: false }),
+  ).toBeVisible();
+  expect(
+    await page.evaluate(async (id) => {
+      try {
+        await (await navigator.storage.getDirectory()).getFileHandle(`chordcut-export-${id}.webm`);
+        return true;
+      } catch {
+        return false;
+      }
+    }, jobId),
+  ).toBe(false);
   await expect(page.locator('.job-panel')).toHaveCount(0);
+  await expect
+    .poll(() =>
+      page.evaluate(async (id) => {
+        const dir = await (await navigator.storage.getDirectory()).getDirectoryHandle('jobs');
+        return JSON.parse(await (await (await dir.getFileHandle(id + '.json')).getFile()).text())
+          .reported;
+      }, jobId),
+    )
+    .toBe(true);
+  await page.reload();
+  await expect(page.locator('.app-shell')).toHaveAttribute('aria-busy', 'false');
+  await expect(
+    page.getByText('Previous local processing did not resume', { exact: false }),
+  ).toHaveCount(0);
   await page.getByTestId('video-input').setInputFiles(path.resolve('tests/fixtures/source.webm'));
   await expect(page.getByText('Source video relinked.', { exact: false })).toBeVisible();
   await exportModal(page);
