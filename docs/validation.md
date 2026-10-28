@@ -17,8 +17,8 @@ This PR is a working preview linked to roadmap #1. It does not close all phase 0
 ## Follow-up gates before beta
 
 - #3: representative annotated sung English/Indonesian recordings; line/chord accuracy, repeats/silence, model load/runtime/memory, and measured WebGPU/WASM support. A successful spoken example is not sufficient singing evidence.
-- #4 and #17: MP4/H.264/AAC, other browsers/devices, rotated/VFR/longer sources, frame/audio drift and quantitative layout parity. Only codec paths actually supported on the device are offered.
-- #13, #14 and remaining #16 work: video-clip drag/trim controls, crop reposition, additional shortcuts and the rest of the editor acceptance criteria. Source cue/chord dragging, waveform zoom, tap-to-time, split/merge, global offsets and grouped history are implemented in the interactive-timing follow-up.
+- #4 and #17: MP4/H.264/AAC, other browsers/devices, rotated/longer sources, broader VFR cases and frame/audio drift. The clip-timeline follow-up adds one generated VFR export/parity regression; it does not establish the full codec/device matrix. Only codec paths actually supported on the device are offered.
+- #14 and remaining #16 work: free crop positioning, additional shortcuts and the rest of the editor acceptance criteria. Source cue/chord timing and video clip drag/trim/reorder/repeat now have interactive controls and grouped history.
 - #6 and #12: broader local project management and recovery/error UX; private browsing, disk exhaustion, migration/eviction and concurrency coverage.
 - #19 and #20: longer stress tests, resource measurements, forced worker/device-loss and quota recovery. The ten-minute/500 MB guards have not been established as a safe operating envelope on all hardware.
 - #21–#23: accessibility review, three representative guitar-creator projects, license/privacy review, selected host/asset strategy, deployment and rollback checks.
@@ -37,3 +37,17 @@ Validated in the cloud using the workflow's Playwright Chrome for Testing 156.0.
 - A delayed OPFS-write regression test reproduced and fixed an older save completion marking a newer edit as saved. The saved badge and unload guard now track the persisted project revision, independently of transient UI messages.
 - A browser test exports a pointer-retimed lyric/chord overlay while offline, decodes the resulting video independently with FFmpeg, and checks its foreground glyph mask against the visible Canvas preview (intersection-over-union above 0.8).
 - The remaining singing-accuracy, broader codec/device, long-input, accessibility and beta gates above are still open. This follow-up does not claim those benchmarks are complete.
+
+## Draggable clip timeline
+
+The clip-timeline follow-up uses the same Node 24/Playwright Chrome for Testing 156.0.8078.4 cloud setup and system FFmpeg. No dependency or runtime-model change is required.
+
+- A clean dependency install, production build, **27 core tests** and **13 browser tests** passed (52.6 seconds for the complete browser suite). Browser tests use the workflow's bundled browser without a system executable override.
+- New core cases cover stable-identity reorder, bounded and snapped trims, fractional source split/cut boundaries, invalid/empty ranges, cue-spanning cuts, repeated chord-event projection, and exact frame-duration accounting for fractional/VFR timestamps. A reproduced floating-point cut regression now selects the next segment at the boundary.
+- Actual mouse drags reorder and trim ranges, including zoomed/scrolled trims. Undo restores a whole drag in one step; Escape and Ctrl/Cmd+Z restore the baseline. Numeric values committed immediately before dragging are retained. Keyboard trim/reorder and input-focus guards are exercised.
+- During a held pointer trim, the browser checks that OPFS recovery still contains the preceding committed ranges and the saved indicator says editing. A split shortcut cannot mutate the list during that gesture. Save/reload/relink restores the committed clip list and unchanged source cues/fingerprint.
+- Ripple deletion updates duration/source seeking, clears the edited Canvas and disables playback after the final clip, and supports undo/redo/full-source restoration. Existing text-only undo/recovery remains available before source media is linked.
+- The clip workspace was visually inspected at 1440 px and 390 px. At 390 px the page has no horizontal overflow, and its waveform Canvas stays at the 302 px viewport width even when zoomed. Desktop remains the supported processing target.
+- The generated VP9/Opus VFR fixture changes frame cadence (12/24/15 fps), colors and audio frequencies. The test verifies the actual timestamp deltas, trims and reorders via pointer gestures, repeats a range, and checks native seeking at exact cuts and playback across a repeated range.
+- A real offline 5.5-second edited export is independently decoded by FFmpeg. Six sampled positions verify source colors and 220/440/880 Hz audio within 15 Hz. Active lyric/chord foreground masks agree with the native Canvas preview (IoU > 0.7), and positions beyond the lyric end have no stale foreground. Source-time cues and metadata remain byte-for-byte equivalent as JSON values. IndexedDB is disabled and unexpected network requests are rejected by the test.
+- The generated fixture and its FFmpeg provenance are versioned in `tests/fixtures/`; no creator recording or copyrighted song is included. Wider singing/device/resource/accessibility/beta gates remain open. Native playback scheduling is not a frame-accurate export benchmark.

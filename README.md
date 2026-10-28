@@ -31,11 +31,26 @@ npm run preview
 1. Open a local video. Import reads metadata and generates waveform peaks without uploading the file.
 2. Paste ChordPro lyrics, such as `[Am]A little light across the [G]water`, and click **Apply lyrics**. Chords above lyric lines also have a reviewed conversion path.
 3. New cues initially use **estimated spacing**. Auto-sync offers on-device Whisper timing; each cue remains marked for review until aligned or manually edited. Open a cue to change source-time boundaries, text, chord positions, or chord timestamps.
-4. Style the bottom overlay. Use the Video panel for aspect ratio, fit/center crop, numeric trim, split, delete, reorder, volume/mute, and fades. Edits preserve the original source file. Undo/redo is available.
+4. Style the bottom overlay. In **Edited clips**, drag clips to reorder and their edges to trim. The Video panel also offers numeric trim, split, repeat, delete, aspect ratio, fit/center crop, volume/mute, and fades. Edits preserve the original source file. Undo/redo is available.
 5. Save a `.guitarproject.json` backup. Reopen it and select the original video to relink. The full-file SHA-256 identity check detects a changed source; it never silently applies timings to another video.
 6. Export using a locally supported format. MP4 requires H.264/AAC; WebM uses VP9/Opus. A format is disabled when the required encoders are missing. Audio is retained, including a silent track when muted.
 
 Space plays/pauses; arrows seek by a second; Shift+arrows seek by a frame; Ctrl/Cmd+Z and Ctrl/Cmd+Shift+Z undo/redo. Shortcuts are guarded while typing.
+
+## Edit video clips
+
+In **Edited clips**, select a clip to preview its start and open its Video controls.
+
+- Drag a clip body to reorder it. The drop marker shows the insertion point; release to apply. The timeline scrolls at either edge during a drag.
+- Drag the left/right trim handles to remove or reveal source footage. Trims ripple: following clips move to close the gap. The scale stays fixed during the gesture, and handles snap to the 30 fps output grid with a minimum one-frame interval. Numeric source fields retain subframe seconds.
+- Zoom up to 64× and scroll horizontally for short ranges. The waveform and lyric/chord markers follow the edited clip order.
+- Use **Split** or **S** at the output playhead, **Repeat selected clip** to insert another occurrence, and **Ripple delete selected clip** to remove a range. If all ranges are removed, use Undo or **Restore full source**.
+- Focus a clip body and use **Alt+Left/Right** to reorder, or **Delete/Backspace** to ripple delete. On a trim handle, arrows adjust by one output frame and Shift+arrows by 0.1 seconds. Typing into a field never triggers these destructive shortcuts.
+- Each completed drag is one undo step. Escape or Ctrl/Cmd+Z cancels a drag; losing pointer capture or moving keyboard focus away also cancels it. Recovery autosave waits for release. Clip edits pause playback and keep the playhead at its bounded output position.
+
+Selection follows clip identity through reordering and undo. Splits/repeats create independent clip IDs, while lyrics/chords retain their original source timestamps and appear in every matching occurrence. A cut inside a lyric line retains the active source chord; the next segment determines the overlay at the cut. Deleting the final clip clears the edited preview.
+
+![Draggable video clips](docs/images/clips.png)
 
 ## Correct timing on the waveform
 
@@ -84,14 +99,14 @@ Browser tests also need `ffmpeg`/`ffprobe` for independent validation of the gen
 PLAYWRIGHT_CHROMIUM_EXECUTABLE=/usr/bin/chromium npm run test:e2e
 ```
 
-The tests exercise local editing, cue correction, undo/redo, JSON round-trip/relink, offline export and reload, malformed files, cancellation/retry, mute preservation, and concurrent-tab recovery. The synthetic video fixture is generated with FFmpeg test patterns and a sine tone; no song or user recording is included.
+The tests exercise local editing, cue correction, undo/redo, JSON round-trip/relink, offline export and reload, malformed files, cancellation/retry, mute preservation, and concurrent-tab recovery. A generated VFR fixture additionally checks cut/reorder/repeat video colors, chord-overlay masks and audio frequencies through a real offline export. [Fixture provenance](tests/fixtures/README.md) records the synthetic inputs; no song or user recording is included.
 
 See [architecture](docs/architecture.md) and [validation/remaining work](docs/validation.md). CI runs build, core tests, and browser tests on PRs.
 
 ## Current preview limits
 
 - One video source; initial guardrails are 10 minutes, 500 MB, mono/stereo audio, and up to 4K source pixels. These are protective upper bounds, not validated promises for every device. Start with short 720p projects.
-- 720p/1080p output with contain or center crop. Source cue/chord dragging and zoom are available. Free crop positioning, video-clip drag/trim handles, richer project management, and the remaining roadmap acceptance criteria are follow-up work.
+- 720p/1080p output with contain or center crop. Clip and source cue/chord dragging, trimming and zoom are available. Free crop positioning, richer project management, and the remaining roadmap acceptance criteria are follow-up work.
 - The supported codec path is checked at runtime. Tested WebM output is documented; broad H.264/AAC/HEVC/VFR/rotation/device coverage remains open.
 - Local inference is a draft timing aid. Singing accuracy and the WebGPU/device performance matrix are not established by the synthetic-video export tests.
 - Static hosting must serve the generated JS/WASM with correct MIME/CORS and adequate asset limits. The current ONNX WASM asset is about 26.9 MB; hosts with a 25 MiB per-file cap need a separate compatible asset-hosting strategy. No deployment is made by this PR.
