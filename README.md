@@ -28,7 +28,7 @@ npm run preview
 
 ## Use the editor
 
-1. Open a local video. Import reads metadata and generates waveform peaks without uploading the file.
+1. Open a local video. Import reads metadata, generates three thumbnails and waveform peaks without uploading the file.
 2. Paste ChordPro lyrics, such as `[Am]A little light across the [G]water`, and click **Apply lyrics**. Chords above lyric lines, unknown tokens and ambiguous chord-only rows open a review before applying. `{title: Song}`, `{key: C}` and `{capo: 2}` import optional song details; section labels remain attached to cues. Malformed/unsupported directives remain editable text.
 3. New cues initially use **estimated spacing**. Auto-sync offers on-device Whisper timing; each cue remains marked for review until aligned or manually edited. Open a cue to change source-time boundaries, text, chord positions, or chord timestamps.
 4. Style the bottom overlay. In **Edited clips**, drag clips to reorder and their edges to trim. The Video panel also offers numeric trim, split, repeat, delete, aspect ratio, fit/center crop, volume/mute, and fades. Edits preserve the original source file. Undo/redo is available.
@@ -77,8 +77,12 @@ Continuous text/slider edits are grouped into one undo step per field-focus sess
 ## Local persistence and processing
 
 - Zustand holds the active project in memory. Portable project JSON is the durable backup; media is not embedded in it.
-- OPFS stores small recovery files and browser-generated exports. Web Locks and revision checks prevent silent concurrent-tab overwrites. Recovery can be unavailable or evicted, so keep your JSON backups.
+- The **On-device library** opens/removes local project copies and downloads finalized retained outputs. Removing a local copy never deletes original media or files you downloaded/chose on disk.
+- OPFS stores small recovery files, up to 50 library projects, job records and browser-generated exports. Web Locks and revision checks prevent silent concurrent-tab overwrites. Recovery can be unavailable or evicted, so keep your JSON backups.
 - Source permissions/File objects do not survive a reload. Recovery restores edits and asks you to relink the video. Closing a tab interrupts analysis/export; it does not create a remote background job.
+- Processing uses validated worker messages with immutable job/tab/project/revision IDs. Stale analysis cannot replace changed lyrics/timing. A synchronous export latch and cross-tab Web Locks prevent accidental concurrent heavy jobs. Stalls and worker failures preserve the project and offer retry; processing never resumes after tab closure.
+- **Download local diagnostics** creates a small file with stage codes, elapsed time, random job IDs, revision numbers and capability flags. It omits names, project IDs, media, lyrics, paths and raw errors. Nothing is sent automatically.
+- Export offers small/balanced/high quality (2/4/8 Mbps target video bitrate), probes audio/video encoders and the 48 kHz audio path, and checks estimated storage before encoding.
 - Export writes progressively to a chosen filesystem destination when supported, otherwise to OPFS and then a browser download. **Clear export cache** removes app-owned cached exports after you have saved downloads; it preserves project recovery and original videos.
 - A small service worker caches the shell/static assets. Warmed editing and export work offline. Local model assets need a successful first download before offline inference is possible.
 
@@ -110,7 +114,7 @@ See [architecture](docs/architecture.md) and [validation/remaining work](docs/va
 ## Current preview limits
 
 - One video source; initial guardrails are 10 minutes, 500 MB, mono/stereo audio, and up to 4K source pixels. These are protective upper bounds, not validated promises for every device. Start with short 720p projects.
-- 720p/1080p output with fit/fill, free crop positioning and zoom. Clip and source cue/chord dragging, trimming and zoom are available. Richer project management and the remaining roadmap acceptance criteria are follow-up work.
+- 720p/1080p output with fit/fill, free crop positioning and zoom. Clip and source cue/chord dragging, trimming and zoom are available. The on-device library keeps up to 50 project copies and lists retained exports; portable JSON backups remain essential.
 - The supported codec path is checked at runtime. Tested WebM output is documented; broad H.264/AAC/HEVC/VFR/rotation/device coverage remains open.
 - Local inference is a draft timing aid. Singing accuracy and the WebGPU/device performance matrix are not established by the synthetic-video export tests.
 - Static hosting must serve the generated JS/WASM with correct MIME/CORS and adequate asset limits. The current ONNX WASM asset is about 26.9 MB; hosts with a 25 MiB per-file cap need a separate compatible asset-hosting strategy. No deployment is made by this PR.

@@ -1,4 +1,5 @@
 import { projectSchema, type Project } from './project';
+import { retainProject, writeText } from './library';
 
 // File-based recovery only. User-controlled JSON downloads remain the portable backup.
 async function directory() {
@@ -33,19 +34,12 @@ export async function saveRecovery(project: Project, known: string | null): Prom
     throw new Error(
       'Another tab changed recovery. Save a JSON backup, then reload before continuing.',
     );
+  await retainProject(project);
   if (current) {
-    const backup = await (
-      await dir.getFileHandle('recovery.previous.json', { create: true })
-    ).createWritable();
-    await backup.write(current);
-    await backup.close();
+    await writeText(await dir.getFileHandle('recovery.previous.json', { create: true }), current);
   }
   const raw = JSON.stringify(project);
-  const writer = await (
-    await dir.getFileHandle('recovery.json', { create: true })
-  ).createWritable();
-  await writer.write(raw);
-  await writer.close();
+  await writeText(await dir.getFileHandle('recovery.json', { create: true }), raw);
   return raw;
 }
 export async function recoveryRaw() {
@@ -72,10 +66,11 @@ export async function clearExportCache() {
     ).entries();
     let count = 0;
     for await (const [name] of entries)
-      if (name.startsWith('chordcut-export-')) {
+      if (/^chordcut-export-[a-z0-9-]+\.(mp4|webm)$/.test(name)) {
         await dir.removeEntry(name);
         count++;
       }
+    await dir.removeEntry('outputs', { recursive: true }).catch(() => {});
     return count;
   });
 }

@@ -3,11 +3,62 @@ import { Input, ALL_FORMATS, BlobSource, AudioSampleSink } from 'mediabunny';
 import { alignWords, type Word } from '../lib/lyrics';
 import type { Cue } from '../lib/project';
 
-const status = (message: string, progress: number) =>
-  self.postMessage({ kind: 'progress', message, progress });
-self.onmessage = async ({ data }: MessageEvent<{ file: File; cues: Cue[]; gpu: boolean }>) => {
-  const input = new Input({ source: new BlobSource(data.file), formats: ALL_FORMATS });
+import { alignRequestSchema, type AlignRequest } from '../lib/worker-contracts';
+import { contextSchema, type JobContext, type Stage } from '../lib/jobs';
+let context: JobContext | undefined,
+  stage: Stage = 'prepare';
+let last = { message: 'Preparing local timing', progress: 0 };
+const send = (message: object) => self.postMessage({ ...message, context, stage });
+const status = (message: string, progress: number) => {
+  last = { message, progress };
+  send({ kind: 'progress', ...last });
+};
+self.onmessage = async ({ data: raw }) => {
+  const parsed = alignRequestSchema.safeParse(raw);
+  if (!parsed.success) {
+    const incoming = contextSchema.safeParse(raw?.context);
+    if (incoming.success)
+      self.postMessage({
+        kind: 'error',
+        context: incoming.data,
+        stage: 'prepare',
+        message: 'Invalid local timing request.',
+      });
+    return;
+  }
+  if (context) return;
+  context = parsed.data.context;
+  stage = 'prepare';
+  const heartbeat = setInterval(() => send({ kind: 'progress', ...last }), 2000);
   try {
+    if (navigator.locks)
+      await navigator.locks.request('chordcut-heavy', { ifAvailable: true }, async (lock) => {
+        if (!lock) throw new Error('Another tab is processing media. Wait, then retry.');
+        const result = await analyze(parsed.data);
+        if (result) send(result);
+      });
+    else {
+      const result = await analyze(parsed.data);
+      if (result) send(result);
+    }
+  } catch (error) {
+    send({
+      kind: 'error',
+      message: (error instanceof Error
+        ? error.message
+        : 'Local timing failed. Use manual timing.'
+      ).slice(0, 1000),
+    });
+  } finally {
+    clearInterval(heartbeat);
+    context = undefined;
+  }
+};
+async function analyze(data: AlignRequest) {
+  const input = new Input({ source: new BlobSource(data.file), formats: ALL_FORMATS });
+  let response: object | undefined;
+  try {
+    stage = 'decode';
     const track = await input.getPrimaryAudioTrack();
     if (!track || !(await track.canDecode()))
       throw new Error('No decodable audio. Use manual timing for this video.');
@@ -37,6 +88,23 @@ self.onmessage = async ({ data }: MessageEvent<{ file: File; cues: Cue[]; gpu: b
         sample.close();
       }
     }
+    let audible = false;
+    for (let n = 0; n < audio.length; n += 16)
+      if (Math.abs(audio[n]) > 0.0001) {
+        audible = true;
+        break;
+      }
+    if (!audible) {
+      response = {
+        kind: 'complete',
+        cues: data.cues.map((c) =>
+          c.timing === 'manual' ? c : { ...c, timing: 'estimate', confidence: 0 },
+        ),
+        note: 'No audible audio was detected. Use manual timing.',
+      };
+      return response;
+    }
+    stage = 'model';
     status('Downloading local timing model (first use)', 0.08);
     const {
       AutomaticSpeechRecognitionPipeline,
@@ -78,6 +146,7 @@ self.onmessage = async ({ data }: MessageEvent<{ file: File; cues: Cue[]; gpu: b
       processor,
     });
     try {
+      stage = 'inference';
       status('Listening locally. Keep this tab open.', 0.45);
       const result = await transcriber(audio, {
         return_timestamps: 'word',
@@ -97,17 +166,20 @@ self.onmessage = async ({ data }: MessageEvent<{ file: File; cues: Cue[]; gpu: b
         start: Math.max(0, Math.min(seconds - 0.01, c.start)),
         end: Math.max(0.01, Math.min(seconds, c.end)),
       }));
-      self.postMessage({ kind: 'complete', cues });
+      response = { kind: 'complete', cues };
     } finally {
       await transcriber.dispose();
     }
   } catch (error) {
-    self.postMessage({
+    response = {
       kind: 'error',
-      message:
-        error instanceof Error ? error.message : 'Local timing failed. Manual timing is available.',
-    });
+      message: (error instanceof Error
+        ? error.message
+        : 'Local timing failed. Manual timing is available.'
+      ).slice(0, 1000),
+    };
   } finally {
     input.dispose();
   }
-};
+  return response;
+}

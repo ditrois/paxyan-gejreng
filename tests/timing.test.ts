@@ -95,6 +95,7 @@ describe('source timing operations', () => {
       duration: 4,
       width: 640,
       height: 360,
+      rotation: 0,
     };
     p.cues[0].chords[0].at = 9;
     expect(projectSchema.safeParse(p).success).toBe(false);

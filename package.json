@@ -9,7 +9,8 @@
     "preview": "vite preview --host 0.0.0.0",
     "test": "vitest run",
     "test:e2e": "playwright test",
-    "check": "tsc -b"
+    "check": "tsc -b",
+    "benchmark:export": "node scripts/benchmark-export.mjs"
   },
   "dependencies": {
     "@fontsource/noto-sans": "^5.2.10",

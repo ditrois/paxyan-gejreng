@@ -25,3 +25,6 @@ ffmpeg -v error \
 Container/audio priming can shift the first encoded timestamp slightly; tests compare source seconds and sample away from color boundaries instead of treating VFR samples as source frame indices. The fixture is a focused regression check, not a browser/device or real-tutorial benchmark.
 
 The rotated fixture uses `ffmpeg -i tests/fixtures/source.webm -t 1.5 -an -c:v libx264 -threads 2 -pix_fmt yuv420p /tmp/unrotated.mp4`, then `ffmpeg -display_rotation 90 -i /tmp/unrotated.mp4 -c copy tests/fixtures/source-rotated.mp4`. Its display matrix is checked with ffprobe; merely naming a file “rotated” is not the test.
+
+- `source-silent.webm`: two seconds of the generated 640 × 360 pattern plus an Opus mono silence track (`anullsrc=r=48000:cl=mono`), for the pre-model silence/manual-review path.
+- `source-44100.mp4`: two seconds of generated H.264 test pattern and a 440 Hz AAC mono tone at 44.1 kHz. It verifies explicit resampling to the 48 kHz Opus encoder path and output gain/fades. Both were generated locally with FFmpeg lavfi sources, not obtained from recordings.

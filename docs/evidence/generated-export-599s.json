@@ -1,0 +1,39 @@
+{
+  "kind": "generated-export-resource-check",
+  "seconds": 599,
+  "source": {
+    "generated": true,
+    "video": "H.264 640×360 24 fps",
+    "audio": "AAC mono 44.1 kHz",
+    "bytes": 87173138
+  },
+  "edits": "reordered thirds; 0.6 gain; two-second output fades",
+  "output": {
+    "video": "vp9",
+    "audio": "opus",
+    "width": 1280,
+    "height": 720,
+    "sampleRate": "48000",
+    "bytes": 147317951,
+    "duration": 599.02,
+    "endpointDriftMs": 19.99999999998181
+  },
+  "timing": {
+    "inspectMs": 11250,
+    "exportMs": 164109
+  },
+  "memory": {
+    "baselineProcessRssMiB": 686.25390625,
+    "peakProcessRssMiB": 1452.23828125,
+    "samples": 655,
+    "method": "sum of Linux browser-process-tree RSS sampled every 250 ms; includes shared pages more than once; GPU memory and other devices are not measured"
+  },
+  "environment": {
+    "node": "v24.19.0",
+    "browser": "156.0.8078.4",
+    "platform": "linux"
+  },
+  "buildIndexSha256": "362864b0f32290a77cc5a93b71b8213756ef3a33d709b06f19726ef008032ed2",
+  "unexpectedExternalRequests": 0,
+  "limitations": "Generated moving pattern, one cloud Linux Chromium configuration; not a real singing/creator or cross-device benchmark."
+}

@@ -1,5 +1,7 @@
 import { create } from 'zustand';
 import { newProject, projectSchema, type Project } from './project';
+const content = (project: Project) => JSON.stringify({ ...project, revision: 0 });
+const stamped = (project: Project, revision: number) => ({ ...project, revision });
 
 interface EditorState {
   project: Project;
@@ -28,7 +30,7 @@ export const useEditor = create<EditorState>((set, get) => ({
   endGesture: () =>
     set((s) => {
       if (!s.gesture) return s;
-      const changed = JSON.stringify(s.project) !== JSON.stringify(s.gesture.project);
+      const changed = content(s.project) !== content(s.gesture.project);
       return {
         gesture: null,
         past: changed ? [...s.past.slice(-39), s.gesture.project] : s.past,
@@ -39,7 +41,7 @@ export const useEditor = create<EditorState>((set, get) => ({
     set((s) =>
       s.gesture
         ? {
-            project: s.gesture.project,
+            project: stamped(s.gesture.project, s.revision + 1),
             future: s.gesture.future,
             gesture: null,
             revision: s.revision + 1,
@@ -51,7 +53,8 @@ export const useEditor = create<EditorState>((set, get) => ({
       const project = structuredClone(s.project);
       fn(project);
       projectSchema.parse(project);
-      if (JSON.stringify(project) === JSON.stringify(s.project)) return s;
+      if (content(project) === content(s.project)) return s;
+      project.revision = s.revision + 1;
       return {
         project,
         past: s.gesture ? s.past : [...s.past.slice(-39), s.project],
@@ -60,14 +63,17 @@ export const useEditor = create<EditorState>((set, get) => ({
       };
     }),
   replace: (project) =>
-    set((s) => ({ project, past: [], future: [], gesture: null, revision: s.revision + 1 })),
+    set((s) => {
+      const revision = Math.max(s.revision + 1, project.revision);
+      return { project, past: [], future: [], gesture: null, revision };
+    }),
   undo: () => {
     get().endGesture();
     set((s) =>
       !s.past.length
         ? s
         : {
-            project: s.past.at(-1)!,
+            project: stamped(s.past.at(-1)!, s.revision + 1),
             past: s.past.slice(0, -1),
             future: [s.project, ...s.future],
             revision: s.revision + 1,
@@ -80,7 +86,7 @@ export const useEditor = create<EditorState>((set, get) => ({
       !s.future.length
         ? s
         : {
-            project: s.future[0],
+            project: stamped(s.future[0], s.revision + 1),
             future: s.future.slice(1),
             past: [...s.past, s.project],
             revision: s.revision + 1,
