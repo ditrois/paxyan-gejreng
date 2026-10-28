@@ -74,3 +74,16 @@ export async function clearExportCache() {
     return count;
   });
 }
+
+export async function clearTimingCache() {
+  if (!navigator.locks || typeof caches === 'undefined')
+    throw new Error(
+      'Timing cache cannot be cleared here. Use your browser’s site-storage settings after backing up projects.',
+    );
+  return navigator.locks.request('chordcut-heavy', { ifAvailable: true }, async (lock) => {
+    if (!lock) throw new Error('Another tab is processing. Wait before clearing timing downloads.');
+    await Promise.all(
+      ['transformers-cache', 'chordcut-runtime-v1'].map((name) => caches.delete(name)),
+    );
+  });
+}

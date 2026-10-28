@@ -1,0 +1,47 @@
+{
+  "buildVersion": "419c67432980d819",
+  "buildIndexSha256": "e1d480f76c56397b5ad5d9dec507e22537370577ba7afff5c565ca33c1db3082",
+  "runtimeDigest": "49871f5a4409519797e127440868a6d1923339d9185907f301a5b2a1d90af082",
+  "runtimeModuleDigest": "0966b6105cd936744498aa60df7a22cbd47af3374dbc64a9ab561c08a71e3611",
+  "capabilities": {
+    "webGPUApi": true,
+    "aac48kMono": false,
+    "opus48kMono": true
+  },
+  "kind": "local-inference-functional-smoke",
+  "model": "Xenova/whisper-tiny",
+  "revision": "5332fcc35e32a33b86612b9a57a89be7906102b1",
+  "dtype": "q8",
+  "backend": "single-thread WASM",
+  "runtime": "1.31.0-dev.20260914-8d85527a0",
+  "transformers": "4.3.2",
+  "browser": "156.0.8078.4",
+  "platform": "linux",
+  "rounds": [
+    {
+      "offline": false,
+      "elapsedMs": 11807,
+      "matched": 2,
+      "lines": 2,
+      "externalRequests": 28,
+      "peakProcessRssMiB": 1548.20703125
+    },
+    {
+      "offline": true,
+      "elapsedMs": 6730,
+      "matched": 2,
+      "lines": 2,
+      "externalRequests": 0,
+      "peakProcessRssMiB": 1535.25390625
+    }
+  ],
+  "cachedModel": {
+    "files": 7,
+    "bytes": 43622127
+  },
+  "nonGetRequests": 0,
+  "staticDownloadHosts": ["huggingface.co", "us.aws.cdn.hf.co"],
+  "memoryMethod": "sum of browser process-tree RSS at 250 ms, may double-count shared pages; excludes GPU memory",
+  "limitations": "Functional supplied spoken-example check; not a singing boundary-accuracy, physical GPU or creator-pilot benchmark.",
+  "reference": "Public JFK speech sample from the Xenova transformers.js documentation dataset, first ten seconds; two supplied lines, not singing."
+}

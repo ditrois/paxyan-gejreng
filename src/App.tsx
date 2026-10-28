@@ -19,14 +19,12 @@ import {
   Pause,
   Play,
   Plus,
-  Redo2,
   Save,
   Scissors,
   ShieldCheck,
   SkipBack,
   Sparkles,
   Trash2,
-  Undo2,
   Upload,
   Video,
   Volume2,
@@ -60,6 +58,7 @@ import { example, parseLyrics, type LyricImport } from './lib/lyrics';
 import { editCueText, reconcileCues, serializeCue } from './lib/lyric-edit';
 import { drawOverlay, layoutFor } from './lib/draw';
 import { loadFonts } from './lib/fonts';
+import { EditorHelp } from './components/EditorHelp';
 import { LocalLibrary } from './components/LocalLibrary';
 import { BrowserSupport, canProcessVideo } from './components/BrowserSupport';
 import { storageBudget } from './lib/library';
@@ -74,14 +73,14 @@ import {
   type Stage,
 } from './lib/jobs';
 import { workerResultSchema, alignResultSchema } from './lib/worker-contracts';
+import { exportSupport, mediaWorker, type Format, type MediaInfo } from './lib/media';
 import {
-  exportSupport,
-  mediaWorker,
-  type Format,
-  type MediaInfo,
-  type WorkerResult,
-} from './lib/media';
-import { clearExportCache, recover, recoveryRaw, saveRecovery } from './lib/storage';
+  clearTimingCache,
+  clearExportCache,
+  recover,
+  recoveryRaw,
+  saveRecovery,
+} from './lib/storage';
 
 type Job = JobRecord & {
   message: string;
@@ -155,7 +154,7 @@ function Section({ title, children, hint }: { title: string; children: ReactNode
 }
 
 export default function App() {
-  const { project: p, revision, edit, replace, undo, redo, past, future, gesture } = useEditor();
+  const { project: p, revision, edit, replace, undo, redo, gesture } = useEditor();
   const [tab, setTab] = useState<'lyrics' | 'style' | 'video'>('lyrics');
   const [file, setFile] = useState<File | null>(null);
   const [url, setUrl] = useState('');
@@ -181,6 +180,7 @@ export default function App() {
   const [showExport, setShowExport] = useState(false);
   const [showAlign, setShowAlign] = useState(false);
   const [showLibrary, setShowLibrary] = useState(false);
+  const [showHelp, setShowHelp] = useState(false);
   const [saveMode, setSaveMode] = useState<'file' | 'download'>('file');
   const [importPreview, setImportPreview] = useState<LyricImport | null>(null);
   const [fontsReady, setFontsReady] = useState(false);
@@ -219,7 +219,6 @@ export default function App() {
   const sourceTime = timelineMode === 'timing' ? time : (hit?.sourceTime ?? 0);
   const size = dimensions(p);
   const pendingText = draft !== p.lyrics;
-  const canUndo = past.length > 0 || (gesture !== null && gesture.project !== p);
   const notice = useCallback((s: string) => setToast(s), []);
   useEffect(() => {
     let active = true;
@@ -500,7 +499,7 @@ export default function App() {
       const target = e.target as HTMLElement;
       if (
         target.closest('input,textarea,select,[role="dialog"],dialog') ||
-        (target.closest('button') &&
+        (target.closest('button,summary,a') &&
           ['Space', 'ArrowLeft', 'ArrowRight'].includes(e.code) &&
           !target.closest('.timing-cue-body,.timing-chord,.clip-block'))
       )
@@ -1193,15 +1192,11 @@ export default function App() {
             size="icon"
             title="Help"
             aria-label="Help"
-            onClick={() =>
-              notice(
-                '1. Open a video. 2. Paste [C]lyrics [G]with chords and apply. 3. Auto-sync or edit cue times. 4. Export locally. Space: play. Arrows: seek. Ctrl/Cmd+Z: undo.',
-              )
-            }
+            onClick={() => setShowHelp(true)}
           >
             <CircleHelp size={18} />
           </Button>
-          <Button onClick={saveProject} disabled={!!job || pendingText}>
+          <Button aria-label="Save project" onClick={saveProject} disabled={!!job || pendingText}>
             <Save size={15} />
             <span className="hide-small">Save project</span>
           </Button>
@@ -1331,6 +1326,23 @@ export default function App() {
               <button
                 role="tab"
                 aria-selected={tab === t}
+                tabIndex={tab === t ? 0 : -1}
+                onKeyDown={(event) => {
+                  if (!['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key)) return;
+                  event.preventDefault();
+                  event.stopPropagation();
+                  const tabs = ['lyrics', 'style', 'video'] as const;
+                  const index =
+                    event.key === 'Home'
+                      ? 0
+                      : event.key === 'End'
+                        ? 2
+                        : (i + (event.key === 'ArrowRight' ? 1 : 2)) % 3;
+                  const next = tabs[index];
+                  setTab(next);
+                  if (next === 'video' && timelineMode !== 'edit') changeTimelineMode('edit');
+                  document.getElementById(`tab-${next}`)?.focus();
+                }}
                 id={`tab-${t}`}
                 aria-controls={`panel-${t}`}
                 key={t}
@@ -1975,6 +1987,26 @@ export default function App() {
                   <Button
                     size="small"
                     disabled={!!job}
+                    onClick={() => {
+                      if (
+                        window.confirm(
+                          'Remove downloaded timing model/runtime assets? Projects and videos stay safe; Auto-sync will need to download them again.',
+                        )
+                      )
+                        void clearTimingCache()
+                          .then(() =>
+                            notice(
+                              'Timing downloads cleared. Manual timing and project files are unchanged.',
+                            ),
+                          )
+                          .catch((e) => notice(explain(e)));
+                    }}
+                  >
+                    Clear timing downloads
+                  </Button>
+                  <Button
+                    size="small"
+                    disabled={!!job}
                     onClick={() =>
                       download(
                         new Blob([JSON.stringify(diagnostics(), null, 2)], {
@@ -2256,6 +2288,11 @@ export default function App() {
           </small>
         </div>
       )}
+      {showHelp && (
+        <Modal title="Using Chordcut" onClose={() => setShowHelp(false)}>
+          <EditorHelp />
+        </Modal>
+      )}
       {showLibrary && (
         <Modal title="On-device library" onClose={() => setShowLibrary(false)}>
           <LocalLibrary
@@ -2305,9 +2342,9 @@ export default function App() {
             Generate draft lyric timing with a model running on your device. Your audio stays here.
           </p>
           <p className="muted small">
-            First use downloads a multilingual Whisper model (roughly 100 MB). Singing, repeats, and
-            instrumental passages may need manual correction. Existing manually edited lines are
-            preserved.
+            First use downloads a multilingual Whisper model and runtime (about 70 MB total).
+            Singing, repeats, and instrumental passages may need manual correction. Existing
+            manually edited lines are preserved.
           </p>
           <label className="check-field">
             <input type="checkbox" checked={gpu} onChange={(e) => setGpu(e.target.checked)} />
@@ -2496,8 +2533,12 @@ function Modal({
   const ref = useRef<HTMLDialogElement>(null);
   useEffect(() => {
     const dialog = ref.current!;
+    const previous = document.activeElement instanceof HTMLElement ? document.activeElement : null;
     dialog.showModal();
-    return () => dialog.close();
+    return () => {
+      dialog.close();
+      if (previous?.isConnected) previous.focus({ preventScroll: true });
+    };
   }, []);
   return (
     <dialog
