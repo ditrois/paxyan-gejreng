@@ -19,7 +19,7 @@ The agreed product/phase plan is saved in [roadmap #1](https://github.com/ditroi
 
 All cue/chord times refer to the original source video. The edit decision list is an ordered array of source ranges. `locate()` maps output time to a specific source segment, including repeated/reordered material. Preview, waveform, audio envelopes, and export consume that same mapping.
 
-Cues are clipped implicitly by the selected source ranges during playback/export. Splitting or deleting a clip never rewrites source timings or media bytes. Jobs receive immutable project snapshots; the app rejects alignment results when the revision changed during processing.
+Cues are clipped implicitly by the selected source ranges during playback/export. Splitting or deleting a clip never rewrites source timings or media bytes. Jobs receive immutable project snapshots; alignment results carry the originating immutable job/project/revision envelope and are accepted only while source identity, supplied lyrics, cue contents and the raw text draft still match. Unrelated audio/style edits do not invalidate source timing. Import results require the exact session revision.
 
 `clips.ts` supplies the segment boundaries used by `locate()`, the edited waveform/cue projection, and worker video/audio export. Cut comparisons tolerate floating-point subtraction at fractional source times. VFR inputs retain second-based source timestamps; interactive trim handles snap to the nominal 30 fps output grid, while numeric inputs and existing project files retain subframe timestamps.
 
@@ -55,7 +55,7 @@ The JSON manifest contains validated editing data and source metadata/fingerprin
 
 OPFS recovery keeps current and previous complete manifests. Writes are serialized within a tab, protected by a Web Lock, and checked against the expected raw revision across tabs. A failed/stale save prompts a JSON backup rather than overwriting another tab. User originals and chosen exports are never included in cache deletion.
 
-Export-cache cleanup and rendering coordinate through a shared/exclusive Web Lock. The cancel path aborts encoders/writes and removes incomplete OPFS files where possible. A forced termination may leave scratch files; explicit cache cleanup can remove them. Finalized OPFS files remain until cleanup so their File snapshots stay downloadable.
+Export-cache cleanup and rendering coordinate through a shared/exclusive Web Lock. The cancel path aborts encoders/writes and removes incomplete OPFS files where possible. Job records survive reload; once cross-tab locks are free, recovery removes the interrupted tab’s known partial OPFS outputs. User-chosen partial files are explicitly reported for the user to discard. Explicit cache cleanup removes remaining app-owned scratch exports. Finalized OPFS files remain until cleanup so their File snapshots stay downloadable.
 
 ## Models and network
 
@@ -70,3 +70,13 @@ Downloads come from the pinned model's Hugging Face static endpoints, dependency
 ## Decisions still requiring phase 0 evidence
 
 The browser-only requirement is fixed. Model selection/quantization, timing quality for singing, practical resource limits, the codec fallback matrix, and detailed chord-layout edge cases still need the planned representative benchmarks. Any fallback must stay local. Mediabunny's MPL-2.0 terms and the pinned model/runtime/font/optional-codec licenses must remain part of release review.
+
+## Local library, processing lifecycle and diagnostics
+
+`library.ts` stores up to 50 validated project JSON copies under hashed project IDs, plus finalized export sidecars with revision/dimensions/size. Library deletion never traverses a user-supplied path or deletes original files. Startup recovery completes before user input/import can alter the project. Global recovery uses compare-and-swap under a Web Lock; stale tabs cannot silently overwrite the library before failing that check.
+
+Content revision is serialized in version-one JSON with a zero default. A separate session revision advances on recovery/open, edits, undo and cancel. Reopening the same content does not stamp a different serialized revision merely because it is read by another tab. Autosave tracks session revisions; output metadata records the exact worker snapshot revision.
+
+Worker requests/results are discriminated Zod contracts. Each message carries random job/tab IDs, project ID, revision and a stage code. A synchronous main-thread latch holds across destination selection, and workers take a cross-tab heavy-job lock. Exports share a file lock; cleanup requires it exclusively. Heartbeats, a two-minute missing-heartbeat timeout and a five-minute no-progress timeout terminate stalled work and preserve editing data. A new job or explicit dismissal clears a persistent processing error.
+
+Local diagnostics retain at most 100 stage events in RAM and download only on request. They contain random job IDs, kind/stage/status/revision/elapsed time and capability booleans; they omit project IDs/names, media, lyrics, local paths and raw error messages. Small OPFS job records support interrupted-work recovery, not background continuation. No diagnostic upload or database is used.

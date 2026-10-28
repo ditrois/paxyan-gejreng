@@ -19,42 +19,88 @@ import { dimensions, duration, gainAt, projectSchema } from '../lib/project';
 import { drawFrame, drawOverlay } from '../lib/draw';
 import { clipFrames, clipSegments, OUTPUT_FPS } from '../lib/clips';
 import { loadFonts } from '../lib/fonts';
+import { workerRequestSchema } from '../lib/worker-contracts';
+import { contextSchema, type JobContext, type Stage } from '../lib/jobs';
+import { retainOutput } from '../lib/library';
 import type { WorkerRequest, WorkerResult } from '../lib/media';
 
 let canceled = false;
-const post = (message: WorkerResult) => self.postMessage(message);
+let context: JobContext | undefined;
+let stage: Stage = 'prepare';
+let last = { message: 'Preparing local media', progress: 0 };
+const post = (message: object) => self.postMessage({ ...message, context, stage });
 const check = () => {
   if (canceled) throw new Error('Canceled. Your project is unchanged.');
 };
 const inputFor = (file: File) => new Input({ source: new BlobSource(file), formats: ALL_FORMATS });
-const progress = (message: string, value: number) =>
-  post({ kind: 'progress', message, progress: value });
+const progress = (message: string, value: number) => {
+  last = { message, progress: Math.max(0, Math.min(1, value)) };
+  post({ kind: 'progress', ...last });
+};
 
-self.onmessage = async ({ data }: MessageEvent<WorkerRequest>) => {
-  if (data.kind === 'cancel') {
-    canceled = true;
+self.onmessage = async ({ data: raw }: MessageEvent<WorkerRequest>) => {
+  const result = workerRequestSchema.safeParse(raw);
+  if (!result.success) {
+    const incoming = contextSchema.safeParse(raw?.context);
+    if (incoming.success)
+      self.postMessage({
+        kind: 'error',
+        context: incoming.data,
+        stage: 'prepare',
+        message: 'Invalid local media request.',
+      });
     return;
   }
+  const data = result.data;
+  if (data.kind === 'cancel') {
+    if (data.context.jobId === context?.jobId) canceled = true;
+    return;
+  }
+  if (context) return;
+  context = data.context;
+  stage = 'prepare';
+  last = { message: 'Preparing local media', progress: 0 };
+  const heartbeat = setInterval(() => post({ kind: 'progress', ...last }), 2000);
   canceled = false;
   try {
-    if (data.kind === 'inspect') await inspect(data.file);
-    else if (navigator.locks)
-      await navigator.locks.request('chordcut-export-files', { mode: 'shared' }, () =>
-        render(data),
-      );
-    else await render(data);
+    const run = async () => {
+      if (data.kind === 'inspect') await inspect(data.file);
+      else if (navigator.locks)
+        await navigator.locks.request('chordcut-export-files', { mode: 'shared' }, () =>
+          render(data),
+        );
+      else await render(data);
+    };
+    if (navigator.locks)
+      await navigator.locks.request('chordcut-heavy', { ifAvailable: true }, async (lock) => {
+        if (!lock)
+          throw new Error('Another tab is processing media. Wait for it to finish, then retry.');
+        await run();
+      });
+    else await run();
   } catch (error) {
+    if (
+      error instanceof DOMException &&
+      ['QuotaExceededError', 'NotAllowedError', 'NoModificationAllowedError'].includes(error.name)
+    )
+      stage = 'storage';
     post({
       kind: 'error',
-      message: error instanceof Error ? error.message : 'Local processing failed.',
+      message: (error instanceof Error ? error.message : 'Local processing failed.').slice(0, 1000),
     });
+  } finally {
+    clearInterval(heartbeat);
+    context = undefined;
   }
 };
 
 async function inspect(file: File) {
+  stage = 'decode';
+  progress('Checking local video', 0.02);
   if (file.size > 500 * 1024 ** 2)
     throw new Error('This preview supports videos up to 500 MB. Choose a shorter take.');
   const input = inputFor(file);
+  let response: object | undefined;
   try {
     const video = await input.getPrimaryVideoTrack();
     const audio = await input.getPrimaryAudioTrack();
@@ -87,27 +133,58 @@ async function inspect(file: File) {
             const bin = Math.floor(
               ((sample.timestamp + i / sample.sampleRate) / seconds) * peaks.length,
             );
-            if (bin >= 0 && bin < peaks.length) peaks[bin] = Math.max(peaks[bin], Math.abs(pcm[i]));
+            if (bin >= 0 && bin < peaks.length)
+              peaks[bin] = Math.min(1, Math.max(peaks[bin], Math.abs(pcm[i])));
           }
         } finally {
           sample.close();
         }
+        if (sample.timestamp % 1 < sample.duration)
+          progress(
+            'Building the local waveform',
+            0.1 + 0.7 * Math.min(1, sample.timestamp / seconds),
+          );
       }
     }
     check();
-    post({
+    const thumbnails: string[] = [];
+    const previews = new CanvasSink(video, { width: 160, height: 90, fit: 'contain', poolSize: 1 });
+    for await (const wrapped of previews.canvasesAtTimestamps([0, seconds * 0.5, seconds * 0.9])) {
+      check();
+      if (!wrapped) continue;
+      const blob = await (wrapped.canvas as OffscreenCanvas).convertToBlob({
+        type: 'image/jpeg',
+        quality: 0.65,
+      });
+      const bytes = new Uint8Array(await blob.arrayBuffer());
+      thumbnails.push(
+        'data:image/jpeg;base64,' + btoa(Array.from(bytes, (n) => String.fromCharCode(n)).join('')),
+      );
+    }
+    stage = 'complete';
+    response = {
       kind: 'info',
       info: {
         duration: seconds,
         width: video.displayWidth,
         height: video.displayHeight,
         hasAudio: !!audio,
+        audio: audio
+          ? {
+              sampleRate: audio.sampleRate,
+              channels: audio.numberOfChannels,
+              codec: (await audio.getCodec()) ?? 'unknown',
+            }
+          : null,
+        rotation: await video.getRotation(),
+        thumbnails,
         peaks,
       },
-    });
+    };
   } finally {
     input.dispose();
   }
+  if (response) post(response);
 }
 
 async function render(data: Extract<WorkerRequest, { kind: 'export' }>) {
@@ -119,21 +196,30 @@ async function render(data: Extract<WorkerRequest, { kind: 'export' }>) {
   let tempDir: FileSystemDirectoryHandle | undefined;
   let tempName: string | undefined;
   let completed = false;
+  let response: object | undefined;
   try {
+    stage = 'decode';
+    progress('Opening source samples', 0.01);
     if (!p.clips.length || !p.source || duration(p.clips) > 600)
       throw new Error('Add a valid video clip before exporting (maximum 10 minutes).');
     const vtrack = await input.getPrimaryVideoTrack();
     const atrack = await input.getPrimaryAudioTrack();
     if (!vtrack || !(await vtrack.canDecode()) || (atrack && !(await atrack.canDecode())))
       throw new Error('The source codec is unavailable on this device.');
+    if (
+      vtrack.displayWidth * vtrack.displayHeight > 4096 * 2160 ||
+      data.file.size > 500 * 1024 ** 2
+    )
+      throw new Error('Use a source up to 4K and 500 MB for local export.');
     const { width, height } = dimensions(p);
     const vcodec = data.format === 'mp4' ? 'avc' : 'vp9';
     const acodec = data.format === 'mp4' ? 'aac' : 'opus';
+    const bitrate = { small: 2_000_000, balanced: 4_000_000, high: 8_000_000 }[p.exportQuality];
     if (
-      !(await canEncodeVideo(vcodec, { width, height, bitrate: 4_000_000 })) ||
+      !(await canEncodeVideo(vcodec, { width, height, bitrate })) ||
       (atrack &&
         !(await canEncodeAudio(acodec, {
-          sampleRate: atrack.sampleRate,
+          sampleRate: 48000,
           numberOfChannels: atrack.numberOfChannels,
           bitrate: 128000,
         })))
@@ -142,11 +228,12 @@ async function render(data: Extract<WorkerRequest, { kind: 'export' }>) {
         `This device cannot encode ${data.format.toUpperCase()} with the source audio. Try the other format.`,
       );
     }
+    stage = 'storage';
     const handle =
       data.handle ??
       (await (async () => {
         tempDir = await navigator.storage.getDirectory();
-        tempName = `chordcut-export-${crypto.randomUUID()}.${data.format}`;
+        tempName = `chordcut-export-${data.context.jobId}.${data.format}`;
         return tempDir.getFileHandle(tempName, { create: true });
       })());
     writable = await handle.createWritable();
@@ -160,13 +247,16 @@ async function render(data: Extract<WorkerRequest, { kind: 'export' }>) {
     if (!ctx) throw new Error('Canvas rendering is unavailable.');
     const source = new CanvasSource(canvas, {
       codec: vcodec,
-      bitrate: 4_000_000,
+      bitrate,
       keyFrameInterval: 2,
     });
-    const audioSource = atrack ? new AudioSampleSource({ codec: acodec, bitrate: 128000 }) : null;
+    const audioSource = atrack
+      ? new AudioSampleSource({ codec: acodec, bitrate: 128000, transform: { sampleRate: 48000 } })
+      : null;
     output.addVideoTrack(source, { frameRate: OUTPUT_FPS });
     if (audioSource) output.addAudioTrack(audioSource);
     await output.start();
+    stage = 'encode';
     check();
     const sink = new CanvasSink(vtrack, { poolSize: 2 });
     const total = duration(p.clips);
@@ -248,13 +338,31 @@ async function render(data: Extract<WorkerRequest, { kind: 'export' }>) {
       await Promise.all([videoTask(), audioTask()]);
     }
     check();
+    stage = 'finalize';
     progress('Finishing your video', 0.99);
     await output.finalize();
-    post({
+    let retained = false;
+    if (!data.handle && tempName) {
+      const file = await handle.getFile();
+      retained = await retainOutput({
+        file: tempName,
+        name: data.name,
+        revision: data.context.revision,
+        created: Date.now(),
+        size: file.size,
+        width,
+        height,
+      })
+        .then(() => true)
+        .catch(() => false);
+    }
+    stage = 'complete';
+    response = {
       kind: 'complete',
       saved: !!data.handle,
+      retained,
       file: data.handle ? undefined : await handle.getFile(),
-    });
+    };
     // Retain finalized OPFS files until explicit cache cleanup. Removing one here invalidates its File snapshot.
     completed = true;
   } catch (error) {
@@ -265,4 +373,5 @@ async function render(data: Extract<WorkerRequest, { kind: 'export' }>) {
     input.dispose();
     if (!completed && tempDir && tempName) await tempDir.removeEntry(tempName).catch(() => {});
   }
+  if (response) post(response);
 }

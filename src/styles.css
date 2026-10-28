@@ -1985,3 +1985,65 @@ h1 span {
     padding-inline: 10px;
   }
 }
+.file-actions {
+  flex-wrap: wrap;
+  gap: 10px;
+}
+.source-thumbnails {
+  display: flex;
+  gap: 4px;
+  margin-top: 9px;
+}
+.source-thumbnails img {
+  width: calc((100% - 8px) / 3);
+  aspect-ratio: 16/9;
+  object-fit: contain;
+  border-radius: 4px;
+  background: #090c07;
+}
+.library-heading {
+  margin-block: 16px 8px;
+}
+.local-library {
+  max-height: 260px;
+  overflow-y: auto;
+}
+.local-library article {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 7px;
+  padding: 8px 0;
+  border-bottom: 1px solid #35432c;
+}
+.local-library article > div {
+  flex: 1;
+  min-width: 100px;
+  overflow-wrap: anywhere;
+}
+.local-library small {
+  display: block;
+  color: #aab99b;
+  margin-top: 4px;
+  font-size: 10px;
+}
+.job-panel > small {
+  display: block;
+  margin-top: 4px;
+}
+.processing-issue {
+  border: 1px solid #bda35d;
+  border-radius: 8px;
+  background: #30291b;
+  padding: 12px;
+  display: grid;
+  gap: 8px;
+  font-size: 11px;
+  color: #f2dfb1;
+}
+.processing-issue > .button {
+  justify-self: start;
+}
+.support-note {
+  margin-top: 9px;
+}

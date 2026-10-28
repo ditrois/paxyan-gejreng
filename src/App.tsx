@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { ZodError } from 'zod';
 import {
   AudioLines,
   Check,
@@ -59,6 +60,20 @@ import { example, parseLyrics, type LyricImport } from './lib/lyrics';
 import { editCueText, reconcileCues, serializeCue } from './lib/lyric-edit';
 import { drawOverlay, layoutFor } from './lib/draw';
 import { loadFonts } from './lib/fonts';
+import { LocalLibrary } from './components/LocalLibrary';
+import { BrowserSupport, canProcessVideo } from './components/BrowserSupport';
+import { storageBudget } from './lib/library';
+import {
+  diagnostics,
+  cleanPartial,
+  interruptedJobs,
+  recordJob,
+  tabId,
+  type JobRecord,
+  type JobContext,
+  type Stage,
+} from './lib/jobs';
+import { workerResultSchema, alignResultSchema } from './lib/worker-contracts';
 import {
   exportSupport,
   mediaWorker,
@@ -68,11 +83,22 @@ import {
 } from './lib/media';
 import { clearExportCache, recover, recoveryRaw, saveRecovery } from './lib/storage';
 
-type Job = { kind: 'import' | 'align' | 'export'; message: string; progress: number };
+type Job = JobRecord & {
+  message: string;
+  progress: number;
+  lastProgress: number;
+  lastHeard: number;
+};
 type PickerWindow = Window & {
   showSaveFilePicker?: (options: unknown) => Promise<FileSystemFileHandle>;
 };
-const explain = (e: unknown) => (e instanceof Error ? e.message : String(e));
+const explain = (e: unknown) =>
+  e instanceof ZodError
+    ? e.issues
+        .slice(0, 3)
+        .map((issue) => `${issue.path.join('.')}: ${issue.message}`)
+        .join(' · ')
+    : (e instanceof Error ? e.message : String(e)).slice(0, 1000);
 
 function NumberField({
   label,
@@ -81,6 +107,7 @@ function NumberField({
   min = 0,
   max = 86400,
   step = 0.1,
+  disabled = false,
 }: {
   label: string;
   value: number;
@@ -88,6 +115,7 @@ function NumberField({
   min?: number;
   max?: number;
   step?: number;
+  disabled?: boolean;
 }) {
   return (
     <label className="field">
@@ -95,6 +123,7 @@ function NumberField({
       <input
         key={value}
         type="number"
+        disabled={disabled}
         aria-label={label}
         defaultValue={Number(value.toFixed(3))}
         min={min}
@@ -141,11 +170,18 @@ export default function App() {
   const [selectedCue, setSelectedCue] = useState<string | null>(null);
   const [tapDone, setTapDone] = useState(false);
   const [job, setJob] = useState<Job | null>(null);
+  const [jobIssue, setJobIssue] = useState<{
+    kind: Job['kind'];
+    stage: Stage;
+    message: string;
+  } | null>(null);
   const [toast, setToast] = useState('');
   const [ready, setReady] = useState(false);
   const [saveState, setSaveState] = useState('Starting local recovery…');
   const [showExport, setShowExport] = useState(false);
   const [showAlign, setShowAlign] = useState(false);
+  const [showLibrary, setShowLibrary] = useState(false);
+  const [saveMode, setSaveMode] = useState<'file' | 'download'>('file');
   const [importPreview, setImportPreview] = useState<LyricImport | null>(null);
   const [fontsReady, setFontsReady] = useState(false);
   const fontsLoaded = useRef(false);
@@ -158,13 +194,19 @@ export default function App() {
   const sourcePicker = useRef<HTMLInputElement>(null);
   const projectPicker = useRef<HTMLInputElement>(null);
   const workerRef = useRef<Worker | null>(null);
+  const activeJob = useRef<Job | null>(null);
+  const cancelRequested = useRef(false);
+  const lastJobRecord = useRef(0);
   const cancelTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const recoveryKnown = useRef<string | null>(null);
+  const recoveryReady = useRef<Promise<void>>(Promise.resolve());
   const saveQueue = useRef(Promise.resolve());
   const lastSavedRevision = useRef(-1);
   const playingClip = useRef(0);
   const projectRef = useRef(p);
   projectRef.current = p;
+  const draftRef = useRef(draft);
+  draftRef.current = draft;
   const audioGraph = useRef<{
     context: AudioContext;
     gain: GainNode;
@@ -221,14 +263,19 @@ export default function App() {
   }, [p.cues, selectedCue]);
   useEffect(() => {
     let active = true;
-    void (async () => {
+    recoveryReady.current = (async () => {
       const recovered = await recover();
+      const interrupted = await interruptedJobs();
       const raw = await recoveryRaw();
       if (!active) return;
       recoveryKnown.current = raw;
       if (recovered) {
         replace(recovered);
-        setToast('Recovered your local session. Select its original video to relink it.');
+        setToast(
+          interrupted.length
+            ? 'Recovered your local session. Local processing was interrupted; relink the source and start it again. If you chose an export destination, discard any partial file.'
+            : 'Recovered your local session. Select its original video to relink it.',
+        );
       }
       setReady(true);
     })();
@@ -325,7 +372,7 @@ export default function App() {
     if (!showExport || !file || !info) return;
     let active = true;
     setSupport(null);
-    void exportSupport(p, info.hasAudio)
+    void exportSupport(p, info)
       .then((result) => {
         if (active) {
           setSupport(result);
@@ -483,38 +530,171 @@ export default function App() {
     return () => window.removeEventListener('keydown', keys);
   }, [play, seek, redo, undo, job, selectedCue, tapDone, p, sourceTime]);
 
-  function finishWorker() {
+  function beginJob(kind: Job['kind'], message: string, format?: Format) {
+    if (activeJob.current) return null;
+    if (useEditor.getState().gesture?.kind === 'pointer') return null;
+    useEditor.getState().endGesture();
+    const current = useEditor.getState(),
+      now = Date.now();
+    const value: Job = {
+      context: {
+        jobId: id(),
+        tabId: tabId(),
+        projectId: current.project.id,
+        revision: current.revision,
+      },
+      kind,
+      format,
+      stage: 'prepare',
+      status: 'running',
+      started: now,
+      updated: now,
+      message,
+      progress: 0,
+      lastProgress: now,
+      lastHeard: now,
+    };
+    activeJob.current = value;
+    setJobIssue(null);
+    cancelRequested.current = false;
+    lastJobRecord.current = now;
+    setJob(value);
+    recordJob(value);
+    return value;
+  }
+  function progressJob(data: {
+    context: JobContext;
+    stage: Stage;
+    message: string;
+    progress: number;
+  }) {
+    const current = activeJob.current;
+    if (!current || data.context.jobId !== current.context.jobId) return;
+    const now = Date.now(),
+      changed = current.progress !== data.progress || current.stage !== data.stage;
+    const next = {
+      ...current,
+      stage: data.stage,
+      message: cancelRequested.current ? 'Stopping export…' : data.message,
+      progress: data.progress,
+      lastHeard: now,
+      lastProgress: changed ? now : current.lastProgress,
+      updated: now,
+    };
+    activeJob.current = next;
+    setJob(next);
+    if (now - lastJobRecord.current > 5000 || current.stage !== next.stage) {
+      lastJobRecord.current = now;
+      recordJob(next);
+    }
+  }
+  function finishWorker(status: 'complete' | 'failed' | 'canceled' = 'complete', message?: string) {
     clearTimeout(cancelTimer.current);
     workerRef.current?.terminate();
     workerRef.current = null;
+    const current = activeJob.current;
+    if (current) {
+      if (status === 'failed')
+        setJobIssue({
+          kind: current.kind,
+          stage: current.stage,
+          message:
+            message ??
+            'Local processing stopped. Your project is safe; retry or use manual timing.',
+        });
+      recordJob({
+        ...current,
+        status,
+        stage: status === 'complete' ? 'complete' : current.stage,
+        updated: Date.now(),
+      });
+      if (status !== 'complete') void cleanPartial(current);
+    }
+    activeJob.current = null;
     setJob(null);
   }
+  useEffect(() => {
+    const timer = setInterval(() => {
+      const current = activeJob.current;
+      if (!current) return;
+      if (current.stage === 'prepare' && !workerRef.current) return;
+      if (Date.now() - current.lastProgress > 300_000 || Date.now() - current.lastHeard > 120_000) {
+        finishWorker(
+          'failed',
+          'Local processing stalled. Your project is safe. Retry at 720p or use manual timing.',
+        );
+        notice(
+          'Local processing stalled. Your project is safe. Retry at 720p or use manual timing.',
+        );
+      }
+    }, 2000);
+    return () => clearInterval(timer);
+  }, [notice]);
   function cancel() {
-    if (job?.kind !== 'export') {
-      finishWorker();
+    const current = activeJob.current;
+    if (!current) return;
+    cancelRequested.current = true;
+    if (current.kind !== 'export') {
+      finishWorker('canceled');
       notice('Canceled. Your edits are unchanged.');
       return;
     }
-    workerRef.current?.postMessage({ kind: 'cancel' });
-    setJob((j) => j && { ...j, message: 'Stopping export…' });
+    workerRef.current?.postMessage({ kind: 'cancel', context: current.context });
+    setJob({ ...current, message: 'Stopping export…' });
     cancelTimer.current = setTimeout(() => {
-      finishWorker();
+      finishWorker('canceled');
       notice('Export stopped. If you chose a destination, discard any partial file.');
     }, 5000);
   }
   async function importVideo(next: File) {
-    if (job) return;
+    await recoveryReady.current;
+    if (!canProcessVideo()) {
+      notice(
+        'Use a secure page in current desktop Chrome/Edge for video processing. JSON backups remain available.',
+      );
+      return;
+    }
+    const run = beginJob('import', 'Reading your video locally');
+    if (!run) return;
     const previous = useEditor.getState().project;
-    setJob({ kind: 'import', message: 'Reading your video locally', progress: 0 });
-    const worker = mediaWorker();
+    let worker: Worker;
+    try {
+      worker = mediaWorker();
+    } catch {
+      finishWorker('failed');
+      notice('This browser cannot start media workers. Use current desktop Chrome or Edge.');
+      return;
+    }
     workerRef.current = worker;
     const fail = (message: string) => {
-      finishWorker();
+      if (workerRef.current !== worker) return;
+      finishWorker(cancelRequested.current ? 'canceled' : 'failed', message);
       notice(message);
     };
-    worker.onerror = () =>
+    worker.onerror = (event) => {
+      event.preventDefault();
       fail('The media worker stopped. Try a shorter H.264 MP4 in desktop Chrome/Edge.');
-    worker.onmessage = async ({ data }: MessageEvent<WorkerResult>) => {
+    };
+    worker.onmessageerror = () =>
+      fail('The media worker returned unreadable data. Retry with the original source.');
+    worker.onmessage = async ({ data: raw }: MessageEvent<unknown>) => {
+      if (workerRef.current !== worker) return;
+      const parsed = workerResultSchema.safeParse(raw);
+      if (!parsed.success) {
+        fail('The media worker returned an invalid response. Retry the import.');
+        return;
+      }
+      const data = parsed.data;
+      if (
+        data.context.jobId !== run.context.jobId ||
+        data.context.revision !== run.context.revision ||
+        data.context.projectId !== run.context.projectId
+      )
+        return;
+      if (data.kind === 'progress') {
+        progressJob(data);
+        return;
+      }
       if (data.kind === 'error') {
         fail(data.message);
         return;
@@ -523,6 +703,10 @@ export default function App() {
       try {
         const hash = await fingerprint(next);
         if (workerRef.current !== worker) return;
+        if (useEditor.getState().revision !== run.context.revision) {
+          fail('The project changed while reading media. Import again to keep the latest edits.');
+          return;
+        }
         const same =
           !!previous.source &&
           previous.source.size === next.size &&
@@ -534,7 +718,7 @@ export default function App() {
             'This is a different video. Replace the source and reset clip and cue timing? Your text and style will stay.',
           )
         ) {
-          finishWorker();
+          finishWorker('canceled');
           return;
         }
         const source = {
@@ -545,6 +729,7 @@ export default function App() {
           duration: data.info.duration,
           width: data.info.width,
           height: data.info.height,
+          rotation: data.info.rotation,
         };
         if (same)
           edit((project) => {
@@ -576,7 +761,7 @@ export default function App() {
         fail(explain(error));
       }
     };
-    worker.postMessage({ kind: 'inspect', file: next });
+    worker.postMessage({ kind: 'inspect', file: next, context: run.context });
   }
   function applyLyrics() {
     if (!p.source) {
@@ -609,6 +794,7 @@ export default function App() {
     setImportPreview(null);
   }
   async function openProject(next: File) {
+    await recoveryReady.current;
     try {
       const project = await readProject(next);
       if (
@@ -618,6 +804,7 @@ export default function App() {
         )
       )
         return;
+      if (activeJob.current) finishWorker('canceled');
       video.current?.pause();
       setFile(null);
       setInfo(null);
@@ -643,59 +830,95 @@ export default function App() {
     notice('Project JSON downloaded. Keep the source video alongside it.');
   }
   function autoSync() {
-    if (!file || !p.cues.length || job) return;
-    const snapshot = structuredClone(p);
-    const rev = revision;
+    if (!file || !p.cues.length) return;
+    const run = beginJob('align', 'Preparing local timing');
+    if (!run) return;
+    const snapshot = structuredClone(useEditor.getState().project);
     video.current?.pause();
     setShowAlign(false);
-    setJob({ kind: 'align', message: 'Preparing local timing', progress: 0 });
-    const worker = new Worker(new URL('./workers/align.worker.ts', import.meta.url), {
-      type: 'module',
-    });
+    let worker: Worker;
+    try {
+      worker = new Worker(new URL('./workers/align.worker.ts', import.meta.url), {
+        type: 'module',
+      });
+    } catch {
+      finishWorker('failed');
+      notice('Local timing workers are unavailable. Use manual timing.');
+      return;
+    }
     workerRef.current = worker;
-    worker.onerror = () => {
-      finishWorker();
-      notice('The local timing worker stopped. Try compatibility mode or manual timing.');
+    const fail = (message: string) => {
+      if (workerRef.current !== worker) return;
+      finishWorker(cancelRequested.current ? 'canceled' : 'failed', message);
+      notice(message);
     };
-    worker.onmessage = ({
-      data,
-    }: MessageEvent<{ kind: string; message: string; progress: number; cues: Cue[] }>) => {
-      if (data.kind === 'progress')
-        setJob((j) => j && { ...j, message: data.message, progress: data.progress });
-      else if (data.kind === 'error') {
+    worker.onerror = (event) => {
+      event.preventDefault();
+      fail('The local timing worker stopped. Try compatibility mode or manual timing.');
+    };
+    worker.onmessageerror = () =>
+      fail('Local timing returned unreadable data. Use manual timing or retry.');
+    worker.onmessage = ({ data: raw }: MessageEvent<unknown>) => {
+      if (workerRef.current !== worker) return;
+      const parsed = alignResultSchema.safeParse(raw);
+      if (!parsed.success) {
+        fail('Local timing returned an invalid response. Use manual timing or retry.');
+        return;
+      }
+      const data = parsed.data;
+      if (
+        data.context.jobId !== run.context.jobId ||
+        data.context.revision !== run.context.revision ||
+        data.context.projectId !== run.context.projectId
+      )
+        return;
+      if (data.kind === 'progress') {
+        progressJob(data);
+        return;
+      }
+      if (data.kind === 'error') {
+        fail(`${data.stage}: ${data.message}`);
+        return;
+      }
+      const currentProject = useEditor.getState().project;
+      if (
+        currentProject.id !== snapshot.id ||
+        currentProject.source?.fingerprint !== snapshot.source?.fingerprint ||
+        draftRef.current !== snapshot.lyrics ||
+        currentProject.lyrics !== snapshot.lyrics ||
+        JSON.stringify(currentProject.cues) !== JSON.stringify(snapshot.cues)
+      ) {
+        fail(
+          'Your project changed during analysis. Results were discarded; run sync again when ready.',
+        );
+        return;
+      }
+      try {
+        projectSchema.parse({ ...snapshot, cues: data.cues });
+        edit((next) => {
+          next.cues = data.cues;
+        });
         finishWorker();
-        notice(`Local timing: ${data.message}`);
-      } else if (data.kind === 'complete') {
-        finishWorker();
-        if (useEditor.getState().revision !== rev) {
-          notice(
-            'Your project changed during analysis. Results were discarded; run sync again when ready.',
-          );
-          return;
-        }
         const aligned = data.cues.filter((c) => c.timing === 'aligned').length;
-        try {
-          projectSchema.parse({ ...snapshot, cues: data.cues });
-          edit((next) => {
-            next.cues = data.cues;
-          });
-          notice(
+        notice(
+          data.note ??
             `Matched ${aligned}/${data.cues.length} lines. Review timing against the video; singing may need correction.`,
-          );
-        } catch (error) {
-          notice(`Timing needs manual review: ${explain(error)}`);
-        }
+        );
+      } catch {
+        fail('Timing needs manual review. The existing project is unchanged.');
       }
     };
-    worker.postMessage({ file, cues: snapshot.cues, gpu });
+    worker.postMessage({ file, cues: snapshot.cues, gpu, context: run.context });
   }
   async function startExport() {
-    if (!file || !support?.[format] || job) return;
-    const snapshot = structuredClone(p);
+    if (!file || !support?.[format]) return;
+    const run = beginJob('export', 'Choose an export destination', format);
+    if (!run) return;
+    const snapshot = structuredClone(useEditor.getState().project);
+    const filename = `${snapshot.name.replace(/[^\p{L}\p{N} _-]/gu, '') || 'tutorial'}.${format}`;
     let handle: FileSystemFileHandle | undefined;
-    const filename = `${p.name.replace(/[^\p{L}\p{N} _-]/gu, '') || 'tutorial'}.${format}`;
     try {
-      const picker = (window as PickerWindow).showSaveFilePicker;
+      const picker = saveMode === 'file' ? (window as PickerWindow).showSaveFilePicker : undefined;
       if (picker)
         handle = await picker({
           suggestedName: filename,
@@ -706,28 +929,73 @@ export default function App() {
             },
           ],
         });
-      if (handle?.name === file.name) {
+      if (activeJob.current?.context.jobId !== run.context.jobId) return;
+      if (handle?.name.toLowerCase() === file.name.toLowerCase()) {
+        finishWorker('canceled');
         notice('Choose a different filename to protect the original video.');
         return;
       }
+      if (!handle) {
+        if (!navigator.storage?.getDirectory)
+          throw new Error(
+            'Browser-download export needs local file storage. Choose a file destination or use supported desktop Chrome/Edge.',
+          );
+        const budget = await storageBudget(
+          duration(snapshot.clips),
+          { small: 2_128_000, balanced: 4_128_000, high: 8_128_000 }[snapshot.exportQuality],
+        );
+        if (budget.available !== null && budget.available < budget.estimatedBytes)
+          throw new Error(
+            `Browser storage is low. Free at least ${Math.ceil(budget.estimatedBytes / 1024 ** 2)} MB or choose a file destination.`,
+          );
+      }
+      if (activeJob.current?.context.jobId !== run.context.jobId) return;
       setShowExport(false);
       video.current?.pause();
-      setJob({ kind: 'export', message: 'Preparing local export', progress: 0 });
       const worker = mediaWorker();
       workerRef.current = worker;
-      worker.onerror = () => {
-        finishWorker();
-        notice(
-          'Export stopped unexpectedly. Your project is safe; retry at 720p or choose another format.',
+      progressJob({
+        context: run.context,
+        stage: 'prepare',
+        message: 'Preparing local export',
+        progress: 0,
+      });
+      const fail = (message: string) => {
+        if (workerRef.current !== worker) return;
+        finishWorker(cancelRequested.current ? 'canceled' : 'failed', message);
+        notice(message);
+      };
+      worker.onerror = (event) => {
+        event.preventDefault();
+        fail(
+          'Export stopped unexpectedly. Your project is safe; retry at 720p or choose another format. If you chose a destination, discard any partial file.',
         );
       };
-      worker.onmessage = ({ data }: MessageEvent<WorkerResult>) => {
-        if (data.kind === 'progress')
-          setJob((j) => j && { ...j, message: data.message, progress: data.progress });
-        else if (data.kind === 'error') {
-          finishWorker();
-          notice(data.message);
-        } else if (data.kind === 'complete') {
+      worker.onmessageerror = () =>
+        fail('Export returned unreadable data. Your project is safe; retry locally.');
+      worker.onmessage = ({ data: raw }: MessageEvent<unknown>) => {
+        if (workerRef.current !== worker) return;
+        const parsed = workerResultSchema.safeParse(raw);
+        if (!parsed.success) {
+          fail('Export returned an invalid response. Your project is safe; retry.');
+          return;
+        }
+        const data = parsed.data;
+        if (
+          data.context.jobId !== run.context.jobId ||
+          data.context.revision !== run.context.revision ||
+          data.context.projectId !== run.context.projectId
+        )
+          return;
+        if (data.kind === 'progress') {
+          progressJob(data);
+          return;
+        }
+        if (data.kind === 'error') {
+          fail(`${data.stage}: ${data.message}`);
+          return;
+        }
+        if (data.kind === 'complete') {
           if (data.file) {
             setLastOutput({ file: data.file, name: filename });
             download(data.file, filename);
@@ -736,13 +1004,30 @@ export default function App() {
           notice(
             data.saved
               ? 'Video exported to your chosen file.'
-              : 'Video exported. Your download is ready.',
+              : data.retained === false
+                ? 'Video exported. Download ready; browser retention is unavailable.'
+                : 'Video exported. Your download is ready.',
           );
         }
       };
-      worker.postMessage({ kind: 'export', file, project: snapshot, format, handle });
+      worker.postMessage({
+        kind: 'export',
+        file,
+        project: snapshot,
+        format,
+        handle,
+        name: filename,
+        context: run.context,
+      });
     } catch (error) {
-      if (!(error instanceof DOMException && error.name === 'AbortError')) notice(explain(error));
+      if (activeJob.current?.context.jobId !== run.context.jobId) return;
+      if (error instanceof DOMException && error.name === 'AbortError') {
+        finishWorker('canceled');
+        notice('Export canceled before processing.');
+      } else {
+        finishWorker('failed', explain(error));
+        notice(explain(error));
+      }
     }
   }
   function tapNextLine() {
@@ -875,7 +1160,7 @@ export default function App() {
   }
 
   return (
-    <div className="app-shell">
+    <div className="app-shell" inert={!ready} aria-busy={!ready}>
       <header className="app-header">
         <a className="brand" href="#" aria-label="Chordcut home">
           <span className="brand-mark">
@@ -979,7 +1264,7 @@ export default function App() {
             />
             <button
               className={`source-card ${file ? 'has-source' : ''}`}
-              disabled={!!job}
+              disabled={!!job || !canProcessVideo()}
               onClick={() => sourcePicker.current?.click()}
               onDragOver={(e) => e.preventDefault()}
               onDrop={(e) => {
@@ -1002,6 +1287,14 @@ export default function App() {
               </span>
               {file && <Check size={17} className="accent" />}
             </button>
+            <BrowserSupport />
+            {info && (
+              <div className="source-thumbnails" aria-label="Source video previews">
+                {info.thumbnails.map((image, index) => (
+                  <img key={index} src={image} alt={`Source preview ${index + 1}`} />
+                ))}
+              </div>
+            )}
             <div className="file-actions">
               <button disabled={!!job} onClick={() => projectPicker.current?.click()}>
                 <FolderOpen size={13} />
@@ -1026,6 +1319,10 @@ export default function App() {
               >
                 <Plus size={13} />
                 New session
+              </button>
+              <button disabled={!!job} onClick={() => setShowLibrary(true)}>
+                <HardDrive size={13} />
+                On-device library
               </button>
             </div>
           </div>
@@ -1139,95 +1436,97 @@ export default function App() {
                               </span>
                               <ChevronDown size={13} />
                             </summary>
-                            <div className="cue-controls">
-                              <label className="field">
-                                <span>Lyric text</span>
-                                <HistoryInput
-                                  aria-label={`Line ${index + 1} text`}
-                                  value={cue.text}
-                                  onChange={(e) =>
-                                    update((next) => {
-                                      const index = next.cues.findIndex((c) => c.id === cue.id);
-                                      next.cues[index] = editCueText(
-                                        next.cues[index],
-                                        e.target.value,
-                                      );
-                                    })
-                                  }
-                                />
-                              </label>
-                              <div className="field-grid">
-                                <NumberField
-                                  label={`Line ${index + 1} start`}
-                                  value={cue.start}
-                                  max={cue.end - 0.01}
-                                  onCommit={(n) =>
-                                    setCue(cue, (c) => {
-                                      c.start = n;
-                                    })
-                                  }
-                                />
-                                <NumberField
-                                  label={`Line ${index + 1} end`}
-                                  value={cue.end}
-                                  min={cue.start + 0.01}
-                                  max={p.source?.duration}
-                                  onCommit={(n) =>
-                                    setCue(cue, (c) => {
-                                      c.end = n;
-                                    })
-                                  }
-                                />
-                              </div>
-                              <Button
-                                size="small"
-                                onClick={() =>
-                                  setCue(cue, (c) => {
-                                    c.start = Math.min(sourceTime, c.end - 0.01);
-                                  })
-                                }
-                              >
-                                Set start at playhead
-                              </Button>
-                              {cue.chords.map((ch, ci) => (
-                                <div className="chord-edit" key={ch.id}>
-                                  <label className="field">
-                                    <span>Chord {ci + 1}</span>
-                                    <HistoryInput
-                                      aria-label={`Line ${index + 1} chord ${ci + 1}`}
-                                      maxLength={40}
-                                      value={ch.symbol}
-                                      onChange={(e) =>
-                                        setCue(cue, (c) => {
-                                          c.chords[ci].symbol = e.target.value;
-                                        })
-                                      }
-                                    />
-                                  </label>
+                            {selectedCue === cue.id && (
+                              <div className="cue-controls">
+                                <label className="field">
+                                  <span>Lyric text</span>
+                                  <HistoryInput
+                                    aria-label={`Line ${index + 1} text`}
+                                    value={cue.text}
+                                    onChange={(e) =>
+                                      update((next) => {
+                                        const index = next.cues.findIndex((c) => c.id === cue.id);
+                                        next.cues[index] = editCueText(
+                                          next.cues[index],
+                                          e.target.value,
+                                        );
+                                      })
+                                    }
+                                  />
+                                </label>
+                                <div className="field-grid">
                                   <NumberField
-                                    label={`${ch.symbol || 'Chord'} time`}
-                                    value={ch.at}
-                                    max={p.source?.duration}
+                                    label={`Line ${index + 1} start`}
+                                    value={cue.start}
+                                    max={cue.end - 0.01}
                                     onCommit={(n) =>
                                       setCue(cue, (c) => {
-                                        c.chords[ci].at = n;
+                                        c.start = n;
                                       })
                                     }
                                   />
                                   <NumberField
-                                    label={`${ch.symbol || 'Chord'} position`}
-                                    value={ch.offset}
-                                    max={Array.from(cue.text).length}
-                                    step={1}
+                                    label={`Line ${index + 1} end`}
+                                    value={cue.end}
+                                    min={cue.start + 0.01}
+                                    max={p.source?.duration}
                                     onCommit={(n) =>
                                       setCue(cue, (c) => {
-                                        c.chords[ci].offset = Math.round(n);
+                                        c.end = n;
                                       })
                                     }
                                   />
                                 </div>
-                              ))}
-                            </div>
+                                <Button
+                                  size="small"
+                                  onClick={() =>
+                                    setCue(cue, (c) => {
+                                      c.start = Math.min(sourceTime, c.end - 0.01);
+                                    })
+                                  }
+                                >
+                                  Set start at playhead
+                                </Button>
+                                {cue.chords.map((ch, ci) => (
+                                  <div className="chord-edit" key={ch.id}>
+                                    <label className="field">
+                                      <span>Chord {ci + 1}</span>
+                                      <HistoryInput
+                                        aria-label={`Line ${index + 1} chord ${ci + 1}`}
+                                        maxLength={40}
+                                        value={ch.symbol}
+                                        onChange={(e) =>
+                                          setCue(cue, (c) => {
+                                            c.chords[ci].symbol = e.target.value;
+                                          })
+                                        }
+                                      />
+                                    </label>
+                                    <NumberField
+                                      label={`${ch.symbol || 'Chord'} time`}
+                                      value={ch.at}
+                                      max={p.source?.duration}
+                                      onCommit={(n) =>
+                                        setCue(cue, (c) => {
+                                          c.chords[ci].at = n;
+                                        })
+                                      }
+                                    />
+                                    <NumberField
+                                      label={`${ch.symbol || 'Chord'} position`}
+                                      value={ch.offset}
+                                      max={Array.from(cue.text).length}
+                                      step={1}
+                                      onCommit={(n) =>
+                                        setCue(cue, (c) => {
+                                          c.chords[ci].offset = Math.round(n);
+                                        })
+                                      }
+                                    />
+                                  </div>
+                                ))}
+                              </div>
+                            )}
                           </details>
                         ))}
                       </div>
@@ -1582,6 +1881,11 @@ export default function App() {
                   )}
                 </Section>
                 <Section title="Original audio">
+                  {info && !info.hasAudio && (
+                    <p className="muted small">
+                      No audio track in this source. Audio controls are unavailable.
+                    </p>
+                  )}
                   <label className="range-field">
                     <span className="inline-icon">
                       <Volume2 size={14} />
@@ -1619,6 +1923,7 @@ export default function App() {
                   <div className="field-grid">
                     <NumberField
                       label="Fade in (seconds)"
+                      disabled={!info?.hasAudio}
                       value={p.audio.fadeIn}
                       max={10}
                       onCommit={(n) =>
@@ -1629,6 +1934,7 @@ export default function App() {
                     />
                     <NumberField
                       label="Fade out (seconds)"
+                      disabled={!info?.hasAudio}
                       value={p.audio.fadeOut}
                       max={10}
                       onCommit={(n) =>
@@ -1665,6 +1971,20 @@ export default function App() {
                   >
                     <Trash2 size={13} />
                     Clear export cache
+                  </Button>
+                  <Button
+                    size="small"
+                    disabled={!!job}
+                    onClick={() =>
+                      download(
+                        new Blob([JSON.stringify(diagnostics(), null, 2)], {
+                          type: 'application/json',
+                        }),
+                        'chordcut-diagnostics.json',
+                      )
+                    }
+                  >
+                    Download diagnostics
                   </Button>
                 </Section>
               </>
@@ -1831,6 +2151,9 @@ export default function App() {
             }
             ready={fontsReady}
           />
+          {!showExport && jobIssue && (
+            <ProcessingIssue issue={jobIssue} onDismiss={() => setJobIssue(null)} />
+          )}
           <div className="timeline-switch" role="group" aria-label="Timeline view">
             <Button
               variant={timelineMode === 'edit' ? 'primary' : 'ghost'}
@@ -1927,7 +2250,24 @@ export default function App() {
               ? 'Opening your file. Nothing is uploaded.'
               : 'Working on your device. Keep this tab open.'}
           </small>
+          <small>
+            Revision {job.context.revision} · {job.stage}
+            {job.kind === 'export' ? ' · later edits are not included' : ''}
+          </small>
         </div>
+      )}
+      {showLibrary && (
+        <Modal title="On-device library" onClose={() => setShowLibrary(false)}>
+          <LocalLibrary
+            project={p}
+            onOpen={async (file) => {
+              await openProject(file);
+              setShowLibrary(false);
+            }}
+            backupDisabled={pendingText || !!job}
+            onBackup={saveProject}
+          />
+        </Modal>
       )}
       {importPreview && (
         <Modal title="Review lyric import" onClose={() => setImportPreview(null)}>
@@ -1987,6 +2327,7 @@ export default function App() {
       )}
       {showExport && (
         <Modal title="Ready for the next play" onClose={() => setShowExport(false)}>
+          {jobIssue && <ProcessingIssue issue={jobIssue} onDismiss={() => setJobIssue(null)} />}
           <div className="export-summary">
             <Video size={24} />
             <div>
@@ -2031,7 +2372,42 @@ export default function App() {
                 <option value="1080">1080p</option>
               </select>
             </label>
+            <label className="field">
+              Quality
+              <select
+                aria-label="Export quality"
+                value={p.exportQuality}
+                disabled={!!job}
+                onChange={(event) =>
+                  edit((next) => {
+                    next.exportQuality = event.target.value as Project['exportQuality'];
+                  })
+                }
+              >
+                <option value="small">Smaller file · 2 Mbps</option>
+                <option value="balanced">Balanced · 4 Mbps</option>
+                <option value="high">High · 8 Mbps</option>
+              </select>
+            </label>
+            {(window as PickerWindow).showSaveFilePicker && (
+              <label className="field">
+                Save using
+                <select
+                  aria-label="Export destination"
+                  value={saveMode}
+                  disabled={!!job}
+                  onChange={(event) => setSaveMode(event.target.value as 'file' | 'download')}
+                >
+                  <option value="file">Choose a file destination</option>
+                  <option value="download">Browser download and retained copy</option>
+                </select>
+              </label>
+            )}
           </div>
+          <p className="muted small">
+            Snapshot revision {revision}. Keep this tab open; sleep or reload interrupts processing.
+            Edits made after export starts are not included.
+          </p>
           {!support && <p className="muted small">Checking local codec support…</p>}
           {support && !support.mp4 && (
             <p className="subtle-warning">
@@ -2048,7 +2424,7 @@ export default function App() {
             <Button onClick={() => setShowExport(false)}>Back to editing</Button>
             <Button
               variant="primary"
-              disabled={!support?.[format]}
+              disabled={!!job || !support?.[format]}
               onClick={() => void startExport()}
             >
               <Download size={15} />
@@ -2057,6 +2433,26 @@ export default function App() {
           </div>
         </Modal>
       )}
+    </div>
+  );
+}
+
+function ProcessingIssue({
+  issue,
+  onDismiss,
+}: {
+  issue: { kind: Job['kind']; stage: Stage; message: string };
+  onDismiss: () => void;
+}) {
+  return (
+    <div className="processing-issue" role="alert">
+      <strong>
+        {issue.kind} · {issue.stage}
+      </strong>
+      <p>{issue.message}</p>
+      <Button size="small" onClick={onDismiss}>
+        Dismiss error
+      </Button>
     </div>
   );
 }

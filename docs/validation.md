@@ -61,3 +61,22 @@ Core geometry/default-validation tests and actual browser exports exercise a lan
 ## Lyric import and bounded layout
 
 Production build, **34 core tests** and **17 browser tests** passed after adding reviewed import, metadata, stable line/chord anchors and bundled fonts. Core tests cover extended/slash chords, CRLF/Unicode, unknown/malformed directives, chord-only rows, repeated lines, word-anchor movement, stacked chord lanes and bounded overflow without modifying the saved text. Browser tests verify conversion review before commit, retained manual IDs/times after an inserted line, metadata controls, visible long-cue warnings and real worker export with cached fonts while offline. Existing independently decoded glyph/geometry/audio checks pass with the new renderer.
+
+## Local library, recovery and worker hardening
+
+The hardening follow-up adds OPFS project/output files, persistent content revisions, a separate monotonic session revision, typed/runtime-validated worker contracts, tab/job IDs, a bounded diagnostics ring, heartbeat/stall detection, immutable snapshot guards, and synchronous/cross-tab concurrency protection. Recovering a file preserves its serialized content revision while advancing the session epoch, so another tab can detect real content conflicts.
+
+The complete production build, **37 core tests** and **26 browser tests** pass on Node 24 / Chrome for Testing 156.0.8078.4, Linux. New browser cases exercise project-library reopen/removal, retained outputs, interrupted-job/partial cleanup, absent OPFS and decoder APIs, wrong media, silence/manual fallback, stale/malformed worker results, forced worker loss, duplicate destination selection, quota/permission denial, cancel/retry and a simulated stall. Persistent failure messages remain visible until dismissed or retried.
+
+A generated H.264/AAC 44.1 kHz source exports to VP9/Opus 48 kHz. Independently decoded PCM verifies gain and both output fades within 0.035 of the expected gain; duration is checked independently. A native H.264 export also produces a real, independently decodable MP4 without audio for the silent rotated source; top-level box inspection confirms `mdat` precedes final `moov`, exercising the progressive trailing-metadata path. AAC encoding is still device-dependent, so MP4 with source audio remains disabled where AAC is absent. Existing color, Unicode glyph-mask, VFR/cut/repeat, silent rotated-source and offline/no-IndexedDB checks still pass. The longer generated resource benchmark is reproducible with `node scripts/benchmark-export.mjs 60` (or 599); see the release evidence added with its results. These tests do not establish singing accuracy, physical device-loss behavior, or a cross-device resource envelope.
+
+### Generated medium/long resource check
+
+`npm run benchmark:export -- 60` and `-- 599` generate moving 640 × 360 H.264 / AAC 44.1 kHz sources, reorder thirds, apply 0.6 gain/two-second fades, and export offline at 1280 × 720 VP9/Opus 48 kHz. Source/output files stay in a temporary local directory; no IndexedDB or external requests are allowed. FFprobe independently verifies streams, duration and packet endpoints.
+
+| Input          | Import  | Export   | Peak browser process-tree RSS | Output   | A/V endpoint difference |
+| -------------- | ------- | -------- | ----------------------------- | -------- | ----------------------- |
+| 60 s, 8.7 MB   | 1.84 s  | 18.42 s  | 1,347 MiB                     | 14.3 MB  | 20 ms                   |
+| 599 s, 87.2 MB | 11.25 s | 164.11 s | 1,452 MiB                     | 147.3 MB | 20 ms                   |
+
+Reports: [60 seconds](evidence/generated-export-60s.json), [599 seconds](evidence/generated-export-599s.json). RSS sums all descendants identified by PPid, sampled every 250 ms, and can double-count shared pages. It is not JS heap size or GPU memory. The longer result stays below the 2 GiB observed export test budget on this cloud Linux/Chromium configuration; it does not validate a 4K/500 MB source or a weaker device. Keep the 10-minute/500 MB/4K rejection guards, recommend short 720p projects on a desktop with at least 8 GB system RAM, and use smaller takes/manual timing on constrained devices. These limits are protective caps, not a universal support promise.

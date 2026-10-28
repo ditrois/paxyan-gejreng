@@ -35,6 +35,7 @@ export const projectSchema = z
     version: z.literal(1),
     id: z.string().max(100),
     name: z.string().min(1).max(160),
+    revision: z.number().int().min(0).max(1_000_000_000).default(0),
     song: z
       .object({
         title: z.string().max(160),
@@ -52,6 +53,7 @@ export const projectSchema = z
         duration: time,
         width: z.number().positive().max(16384),
         height: z.number().positive().max(16384),
+        rotation: z.number().finite().default(0),
       })
       .nullable(),
     lyrics: z.string().max(100_000),
@@ -81,6 +83,7 @@ export const projectSchema = z
       })
       .default({ x: 0.5, y: 0.5, zoom: 1 }),
     resolution: z.union([z.literal(720), z.literal(1080)]),
+    exportQuality: z.enum(['small', 'balanced', 'high']).default('balanced'),
     audio: z.object({
       volume: z.number().min(0).max(1),
       muted: z.boolean(),
@@ -89,6 +92,15 @@ export const projectSchema = z
     }),
   })
   .superRefine((p, ctx) => {
+    if (
+      p.cues.reduce((sum, c) => sum + Array.from(c.text).length, 0) > 100_000 ||
+      p.cues.reduce((sum, c) => sum + c.chords.length, 0) > 20_000
+    )
+      ctx.addIssue({
+        code: 'custom',
+        message:
+          'Split this project into smaller takes (maximum 100,000 lyric characters and 20,000 chord events).',
+      });
     if (p.source && p.clips.some((c) => c.end > p.source!.duration + 0.05))
       ctx.addIssue({ code: 'custom', message: 'A clip exceeds the source video' });
     if (p.source && p.cues.some((c) => c.end > p.source!.duration + 0.05))
@@ -106,12 +118,20 @@ export const projectSchema = z
 export type Project = z.infer<typeof projectSchema>;
 export type Cue = Project['cues'][number];
 export type Clip = Project['clips'][number];
-export const id = () => crypto.randomUUID();
+export const id = () => {
+  if (crypto.randomUUID) return crypto.randomUUID();
+  const bytes = crypto.getRandomValues(new Uint8Array(16));
+  bytes[6] = (bytes[6] & 15) | 64;
+  bytes[8] = (bytes[8] & 63) | 128;
+  const hex = Array.from(bytes, (n) => n.toString(16).padStart(2, '0')).join('');
+  return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20)}`;
+};
 export function newProject(): Project {
   return {
     version: 1,
     id: id(),
     name: 'Untitled session',
+    revision: 0,
     song: { title: '', key: '', capo: 0, show: true },
     source: null,
     lyrics: '',
@@ -129,6 +149,7 @@ export function newProject(): Project {
     fit: 'contain',
     framing: { x: 0.5, y: 0.5, zoom: 1 },
     resolution: 720,
+    exportQuality: 'balanced',
     audio: { volume: 1, muted: false, fadeIn: 0, fadeOut: 0 },
   };
 }

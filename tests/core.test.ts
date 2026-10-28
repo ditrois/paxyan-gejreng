@@ -123,6 +123,7 @@ describe('project file boundaries', () => {
       duration: 8,
       width: 640,
       height: 360,
+      rotation: 0,
     };
     expect(projectSchema.safeParse(p).success).toBe(false);
   });
