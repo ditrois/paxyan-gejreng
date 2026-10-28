@@ -41,6 +41,7 @@ const recordSchema = z.object({
   status: z.enum(['running', 'complete', 'failed', 'canceled', 'interrupted']),
   started: z.number().finite(),
   updated: z.number().finite(),
+  reported: z.boolean().optional(),
   format: z.enum(['mp4', 'webm']).optional(),
 });
 export type JobRecord = z.infer<typeof recordSchema>;
@@ -71,10 +72,25 @@ export function recordJob(record: JobRecord) {
       const dir = await (
         await navigator.storage.getDirectory()
       ).getDirectoryHandle('jobs', { create: true });
-      await writeText(
-        await dir.getFileHandle(safe.context.jobId + '.json', { create: true }),
-        JSON.stringify(safe),
-      );
+      const write = async () => {
+        const handle = await dir.getFileHandle(safe.context.jobId + '.json', { create: true });
+        try {
+          const previous = recordSchema.parse(JSON.parse(await (await handle.getFile()).text()));
+          if (
+            previous.updated > safe.updated ||
+            (previous.updated === safe.updated &&
+              previous.status !== 'running' &&
+              safe.status === 'running')
+          )
+            return;
+        } catch {
+          /* The first record may be empty or previously evicted. */
+        }
+        await writeText(handle, JSON.stringify(safe));
+      };
+      if (navigator.locks)
+        await navigator.locks.request('chordcut-job-' + safe.context.jobId, write);
+      else await write();
     });
   void queue.catch(() => {}); // Processing and JSON backups remain usable when recovery storage is unavailable.
 }
@@ -85,7 +101,8 @@ export async function interruptedJobs() {
     const entries = (
       dir as FileSystemDirectoryHandle & { entries(): AsyncIterable<[string, FileSystemHandle]> }
     ).entries();
-    const interrupted: JobRecord[] = [];
+    const running: JobRecord[] = [],
+      pending = new Map<string, JobRecord>();
     let count = 0;
     for await (const [name] of entries) {
       if (!/^[a-f0-9-]{36}\.json$/.test(name)) continue;
@@ -93,24 +110,29 @@ export async function interruptedJobs() {
         const file = await (await dir.getFileHandle(name)).getFile();
         if (file.size > 5000) continue;
         const job = recordSchema.parse(JSON.parse(await file.text()));
-        if (job.status === 'running' && job.context.tabId === tabId()) interrupted.push(job);
-        else if (Date.now() - job.updated > 7 * 86400_000) await dir.removeEntry(name);
+        if (
+          job.context.tabId === tabId() &&
+          (job.status === 'running' || (job.status === 'interrupted' && !job.reported))
+        ) {
+          pending.set(job.context.jobId, job);
+          if (job.status === 'running') running.push(job);
+        } else if (job.status !== 'running' && Date.now() - job.updated > 7 * 86400_000)
+          await dir.removeEntry(name);
       } catch {
-        /* A malformed diagnostic record cannot affect a project. */
+        /* Malformed diagnostic records cannot affect projects. */
       }
       if (++count >= 100) break;
     }
-    if (!interrupted.length) return [];
-    const repaired: JobRecord[] = [];
-    if (navigator.locks)
+    if (!pending.size) return [];
+    if (running.length && navigator.locks)
       await navigator.locks.request('chordcut-heavy', { ifAvailable: true }, async (heavy) => {
-        if (!heavy) return;
+        if (!heavy) return; // Report the unfinished job even when cleanup must wait.
         await navigator.locks.request(
           'chordcut-export-files',
           { ifAvailable: true },
           async (lock) => {
             if (!lock) return;
-            for (const job of interrupted) {
+            for (const job of running) {
               if (job.kind === 'export' && job.format) {
                 const file = `chordcut-export-${job.context.jobId}.${job.format}`;
                 const outputs = await root.getDirectoryHandle('outputs', { create: true });
@@ -121,21 +143,29 @@ export async function interruptedJobs() {
                 } catch {}
                 if (complete) {
                   recordJob({ ...job, status: 'complete', stage: 'complete', updated: Date.now() });
+                  pending.delete(job.context.jobId);
                   continue;
                 }
                 await root.removeEntry(file).catch(() => {});
               }
-              recordJob({ ...job, status: 'interrupted', updated: Date.now() });
-              repaired.push(job);
+              const repaired: JobRecord = {
+                ...job,
+                status: 'interrupted',
+                reported: false,
+                updated: Date.now(),
+              };
+              recordJob(repaired);
+              pending.set(job.context.jobId, repaired);
             }
           },
         );
       });
-    return repaired;
+    return [...pending.values()];
   } catch {
     return [];
   }
 }
+
 export function diagnostics() {
   return {
     version: 1,

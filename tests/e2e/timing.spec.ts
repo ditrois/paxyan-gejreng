@@ -186,6 +186,17 @@ test('tap, split, merge and source seeking work independently of repeated edited
 });
 
 test('continuous field typing still autosaves and undoes as one edit', async ({ page }) => {
+  await page.addInitScript(() => {
+    const original = navigator.storage.getDirectory.bind(navigator.storage);
+    let first = true;
+    navigator.storage.getDirectory = async () => {
+      if (first) {
+        first = false;
+        await new Promise((resolve) => setTimeout(resolve, 300));
+      }
+      return original();
+    };
+  });
   await page.goto('/');
   const name = page.getByLabel('Project name', { exact: true });
   await name.fill('A new session');

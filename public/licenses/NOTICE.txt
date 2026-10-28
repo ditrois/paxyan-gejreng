@@ -34,6 +34,7 @@ https://huggingface.co/Xenova/whisper-tiny/tree/5332fcc35e32a33b86612b9a57a89be7
 The model is not embedded in the website archive. Transformers.js is Apache-2.0.
 
 Noto Sans Latin 600/700: SIL Open Font License 1.1; see /licenses/noto-sans-OFL.txt.
+Hugging Face Jinja 0.5.11 (MIT) and tokenizers 0.2.0 (Apache-2.0) retain their full notices under /licenses/dependencies/.
 Full dependency notices are under /licenses/dependencies/. The build also emits
 a bundled-dependency license report when supported. No optional codec extension
 is included. FFmpeg/ffprobe/Playwright are development verification tools and

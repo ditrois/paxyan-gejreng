@@ -4,7 +4,7 @@ A guitar lyric/chord video editor that runs on your device. Open an original or 
 
 **No backend, accounts, database (including IndexedDB), user-media uploads, remote inference, or automatic telemetry.** The website downloads application/model assets. Video, audio, lyrics, projects, analysis, and rendering stay in your browser.
 
-This is a working preview of the [MVP roadmap](https://github.com/ditrois/youtube-chrod-gitar/issues/1), not a completed beta. Singing accuracy, physical-device validation and creator-pilot acceptance gates remain open. The [private beta deployment target](https://chordcut-ditrois-studio.dearaspen34.chatgpt.site) uses owner access; publication status is recorded on [#23](https://github.com/ditrois/youtube-chrod-gitar/issues/23).
+This is a working preview of the [MVP roadmap](https://github.com/ditrois/youtube-chrod-gitar/issues/1), not a completed beta. Singing accuracy, physical-device validation and creator-pilot acceptance gates remain open. The [private beta](https://chordcut-ditrois-studio.dearaspen34.chatgpt.site) uses owner access; publication status is recorded on [#23](https://github.com/ditrois/youtube-chrod-gitar/issues/23).
 
 ![Chordcut editor preview](docs/images/editor.png)
 

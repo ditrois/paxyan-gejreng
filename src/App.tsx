@@ -199,7 +199,17 @@ export default function App() {
   const lastJobRecord = useRef(0);
   const cancelTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const recoveryKnown = useRef<string | null>(null);
-  const recoveryReady = useRef<Promise<void>>(Promise.resolve());
+  const resolveRecovery = useRef<(() => void) | null>(null);
+  const recoveryReady = useRef<Promise<void> | null>(null);
+  if (!recoveryReady.current)
+    recoveryReady.current = new Promise<void>((resolve) => {
+      resolveRecovery.current = resolve;
+    });
+  const startupRecovery = useRef<Promise<{
+    recovered: Project | null;
+    interrupted: JobRecord[];
+    raw: string | null;
+  }> | null>(null);
   const saveQueue = useRef(Promise.resolve());
   const lastSavedRevision = useRef(-1);
   const playingClip = useRef(0);
@@ -262,22 +272,27 @@ export default function App() {
   }, [p.cues, selectedCue]);
   useEffect(() => {
     let active = true;
-    recoveryReady.current = (async () => {
-      const recovered = await recover();
-      const interrupted = await interruptedJobs();
-      const raw = await recoveryRaw();
+    startupRecovery.current ??= (async () => ({
+      recovered: await recover(),
+      interrupted: await interruptedJobs(),
+      raw: await recoveryRaw(),
+    }))();
+    void startupRecovery.current.then(({ recovered, interrupted, raw }) => {
       if (!active) return;
       recoveryKnown.current = raw;
-      if (recovered) {
-        replace(recovered);
+      if (recovered) replace(recovered);
+      if (interrupted.length) {
         setToast(
-          interrupted.length
-            ? 'Recovered your local session. Local processing was interrupted; relink the source and start it again. If you chose an export destination, discard any partial file.'
-            : 'Recovered your local session. Select its original video to relink it.',
+          'Previous local processing did not resume in this tab. Check retained exports or other editor tabs, then relink the source and retry. Discard any partial file in a chosen destination.',
         );
-      }
+        for (const job of interrupted)
+          if (job.status === 'interrupted')
+            recordJob({ ...job, reported: true, updated: Date.now() });
+      } else if (recovered)
+        setToast('Recovered your local session. Select its original video to relink it.');
       setReady(true);
-    })();
+      resolveRecovery.current?.();
+    });
     return () => {
       active = false;
     };
@@ -1171,6 +1186,7 @@ export default function App() {
           <span className="slash">/</span>
           <HistoryInput
             aria-label="Project name"
+            disabled={!ready}
             maxLength={160}
             value={p.name}
             onChange={(e) => {
