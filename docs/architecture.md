@@ -29,6 +29,18 @@ Video decode/render/encode and audio processing run concurrently within each sou
 
 ## Local files and recovery
 
+### Source timing workspace and history
+
+The source-timing workspace uses original source seconds and a separate playback mode from the assembled clip preview. Switching back maps the displayed source point to the first matching edited range, or the beginning if that material was trimmed out. Cue operations never rewrite the edit decision list.
+
+`timing.ts` implements bounded movement, independent edge resizing, global offsets, Unicode-aware split/merge, overlap reporting, and source-to-edited seeking. Pointer movement is calculated from a gesture's initial snapshot and pixel/time scale, avoiding cumulative rounding drift. A lyric move shifts attached chord timestamps by the same bounded delta; a chord drag changes only that event. Stable event identities are retained through movement and split/merge.
+
+History groups hold a pre-gesture snapshot. Pointer updates remain preview state until release creates one undo entry; Escape restores the snapshot and its redo stack. Field edits share the same history grouping, but may autosave during pauses while focused. This distinction preserves autosave behavior without persisting canceled pointer drags. Revisions still advance during live edits so stale analysis cannot overwrite work.
+
+Autosave records the revision associated with each completed file write. An older queued completion cannot mark a newer project saved, and the unload guard compares actual revisions rather than trusting a possibly stale status label. Canceling or undoing an edit also advances the revision until the restored state is persisted.
+
+Waveform generation retains up to 50 peaks per source second (30,000 maximum). The edited clip overview samples that data into 160 bars per clip. Source timing paints only the visible scroll window to a viewport-sized Canvas, so zoom does not allocate a many-screen-wide image or thousands of SVG elements.
+
 The JSON manifest contains validated editing data and source metadata/fingerprint, not media or serializable permissions. Relinking checks a streaming SHA-256 of the full source. A mismatch asks explicitly before resetting timing and retaining text/style.
 
 OPFS recovery keeps current and previous complete manifests. Writes are serialized within a tab, protected by a Web Lock, and checked against the expected raw revision across tabs. A failed/stale save prompts a JSON backup rather than overwriting another tab. User originals and chosen exports are never included in cache deletion.

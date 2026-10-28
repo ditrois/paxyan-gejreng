@@ -32,6 +32,9 @@ import {
 } from 'lucide-react';
 import { Button } from './components/ui/button';
 import { useEditor } from './lib/store';
+import { HistoryInput } from './components/HistoryInput';
+import { TimingTimeline } from './components/TimingTimeline';
+import { clamp, mergeCues, MIN_CUE, outputTimeForSource, splitCue } from './lib/timing';
 import {
   dimensions,
   download,
@@ -93,6 +96,7 @@ function NumberField({
         step={step}
         onBlur={(e) => {
           const n = e.currentTarget.valueAsNumber;
+          if (n === Number(value.toFixed(3)) || Math.abs(n - value) < 1e-9) return;
           if (Number.isFinite(n) && n >= min && n <= max) onCommit(n);
           else e.currentTarget.value = String(value);
         }}
@@ -116,7 +120,7 @@ function Section({ title, children, hint }: { title: string; children: ReactNode
 }
 
 export default function App() {
-  const { project: p, revision, edit, replace, undo, redo, past, future } = useEditor();
+  const { project: p, revision, edit, replace, undo, redo, past, future, gesture } = useEditor();
   const [tab, setTab] = useState<'lyrics' | 'style' | 'video'>('lyrics');
   const [file, setFile] = useState<File | null>(null);
   const [url, setUrl] = useState('');
@@ -126,6 +130,10 @@ export default function App() {
   const timeRef = useRef(0);
   const [playing, setPlaying] = useState(false);
   const [selected, setSelected] = useState(0);
+  const [timelineMode, setTimelineMode] = useState<'edit' | 'timing'>('edit');
+  const modeRef = useRef<'edit' | 'timing'>('edit');
+  const [selectedCue, setSelectedCue] = useState<string | null>(null);
+  const [tapDone, setTapDone] = useState(false);
   const [job, setJob] = useState<Job | null>(null);
   const [toast, setToast] = useState('');
   const [ready, setReady] = useState(false);
@@ -144,6 +152,7 @@ export default function App() {
   const cancelTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const recoveryKnown = useRef<string | null>(null);
   const saveQueue = useRef(Promise.resolve());
+  const lastSavedRevision = useRef(-1);
   const playingClip = useRef(0);
   const projectRef = useRef(p);
   projectRef.current = p;
@@ -153,10 +162,13 @@ export default function App() {
     element: HTMLVideoElement;
   } | null>(null);
   const total = duration(p.clips);
+  const clipsKey = JSON.stringify(p.clips);
+  const playbackDuration = timelineMode === 'timing' ? (p.source?.duration ?? 0) : total;
   const hit = locate(p.clips, time);
-  const sourceTime = hit?.sourceTime ?? 0;
+  const sourceTime = timelineMode === 'timing' ? time : (hit?.sourceTime ?? 0);
   const size = dimensions(p);
   const pendingText = draft !== p.lyrics;
+  const canUndo = past.length > 0 || (gesture !== null && gesture.project !== p);
   const notice = useCallback((s: string) => setToast(s), []);
   const update = (fn: (next: Project) => void) => {
     try {
@@ -173,7 +185,15 @@ export default function App() {
 
   useEffect(() => {
     setDraft(p.lyrics);
+    setSelectedCue(null);
+    setTapDone(false);
   }, [p.id, p.lyrics]);
+  useEffect(() => {
+    if (selectedCue && !p.cues.some((c) => c.id === selectedCue)) {
+      setSelectedCue(p.cues[0]?.id ?? null);
+      setTapDone(false);
+    }
+  }, [p.cues, selectedCue]);
   useEffect(() => {
     let active = true;
     void (async () => {
@@ -193,19 +213,36 @@ export default function App() {
   }, [replace]);
   useEffect(() => {
     if (!ready) return;
+    if (gesture?.kind === 'pointer') {
+      setSaveState('Editing — release to save');
+      return;
+    }
+    if (lastSavedRevision.current === revision) {
+      setSaveState('Saved on this device');
+      return;
+    }
     if (!navigator.storage?.getDirectory || !navigator.locks) {
       setSaveState('Use Save project for a local backup');
       return;
     }
     setSaveState('Saving locally…');
     const snapshot = structuredClone(p);
+    const snapshotRevision = revision;
     const timer = setTimeout(() => {
       saveQueue.current = saveQueue.current.then(async () => {
         try {
           await navigator.locks.request('chordcut-recovery', async () => {
             recoveryKnown.current = await saveRecovery(snapshot, recoveryKnown.current);
           });
-          setSaveState('Saved on this device');
+          lastSavedRevision.current = snapshotRevision;
+          const current = useEditor.getState();
+          setSaveState(
+            current.gesture?.kind === 'pointer'
+              ? 'Editing — release to save'
+              : current.revision === snapshotRevision
+                ? 'Saved on this device'
+                : 'Saving locally…',
+          );
         } catch (error) {
           setSaveState('Recovery unavailable — save a JSON backup');
           notice(explain(error));
@@ -213,7 +250,7 @@ export default function App() {
       });
     }, 700);
     return () => clearTimeout(timer);
-  }, [p, ready, notice]);
+  }, [p, ready, notice, gesture, revision]);
   useEffect(() => {
     if (!file) {
       setUrl('');
@@ -230,11 +267,19 @@ export default function App() {
   }, [toast]);
   useEffect(() => {
     const before = (e: BeforeUnloadEvent) => {
+      const current = useEditor.getState();
+      const hasWork =
+        current.project.source ||
+        current.project.lyrics ||
+        current.project.name !== 'Untitled session' ||
+        current.past.length ||
+        current.future.length ||
+        (current.gesture && current.gesture.project !== current.project);
       if (
         job ||
+        current.gesture?.kind === 'pointer' ||
         pendingText ||
-        (saveState !== 'Saved on this device' &&
-          (p.source || p.lyrics || p.name !== 'Untitled session'))
+        (lastSavedRevision.current !== current.revision && hasWork)
       ) {
         e.preventDefault();
         e.returnValue = '';
@@ -242,7 +287,7 @@ export default function App() {
     };
     window.addEventListener('beforeunload', before);
     return () => window.removeEventListener('beforeunload', before);
-  }, [job, pendingText, saveState, p.source, p.lyrics, p.name]);
+  }, [job, pendingText]);
   useEffect(
     () => () => {
       workerRef.current?.terminate();
@@ -270,18 +315,34 @@ export default function App() {
 
   const seek = useCallback((t: number) => {
     const project = projectRef.current;
-    const next = Math.max(0, Math.min(duration(project.clips), t));
+    const sourceMode = modeRef.current === 'timing';
+    const next = Math.max(
+      0,
+      Math.min(sourceMode ? (project.source?.duration ?? 0) : duration(project.clips), t),
+    );
     const location = locate(project.clips, next);
     setTime(next);
     timeRef.current = next;
-    if (video.current && location) {
+    if (video.current && sourceMode) video.current.currentTime = next;
+    else if (video.current && location) {
       playingClip.current = location.index;
       video.current.currentTime = location.sourceTime;
     }
   }, []);
+  function changeTimelineMode(mode: 'edit' | 'timing') {
+    const currentSource = video.current?.currentTime ?? sourceTime;
+    modeRef.current = mode;
+    setTimelineMode(mode);
+    if (mode === 'timing' && !selectedCue) setSelectedCue(projectRef.current.cues[0]?.id ?? null);
+    seek(
+      mode === 'timing'
+        ? currentSource
+        : outputTimeForSource(projectRef.current.clips, currentSource),
+    );
+  }
   useEffect(() => {
-    seek(Math.min(timeRef.current, total));
-  }, [p.clips, total, seek]);
+    seek(Math.min(timeRef.current, playbackDuration));
+  }, [clipsKey, playbackDuration, seek]);
   useEffect(() => {
     const element = video.current;
     if (!element || !url) return;
@@ -289,7 +350,10 @@ export default function App() {
     const tick = () => {
       const current = projectRef.current;
       const clip = current.clips[playingClip.current];
-      if (!element.paused && clip) {
+      if (!element.paused && modeRef.current === 'timing') {
+        timeRef.current = element.currentTime;
+        setTime(timeRef.current);
+      } else if (!element.paused && clip) {
         const before = duration(current.clips.slice(0, playingClip.current));
         if (element.currentTime >= clip.end - 0.015 || element.ended) {
           const next = current.clips[playingClip.current + 1];
@@ -313,7 +377,12 @@ export default function App() {
         ctx.clearRect(0, 0, d.width, d.height);
         drawOverlay(ctx, current, element.currentTime, d.width, d.height);
       }
-      const gain = Math.max(0, Math.min(1, gainAt(current, timeRef.current)));
+      const gain =
+        modeRef.current === 'timing'
+          ? current.audio.muted
+            ? 0
+            : current.audio.volume
+          : Math.max(0, Math.min(1, gainAt(current, timeRef.current)));
       if (audioGraph.current?.element === element)
         audioGraph.current.gain.gain.setTargetAtTime(
           gain,
@@ -327,7 +396,8 @@ export default function App() {
     return () => cancelAnimationFrame(frame);
   }, [url]);
   const play = useCallback(() => {
-    if (!video.current || !file || !projectRef.current.clips.length) return;
+    if (!video.current || !file || (modeRef.current === 'edit' && !projectRef.current.clips.length))
+      return;
     if (audioGraph.current?.element !== video.current) {
       void audioGraph.current?.context.close();
       const context = new AudioContext();
@@ -338,20 +408,43 @@ export default function App() {
     }
     void audioGraph.current.context.resume();
     if (video.current.paused) {
-      if (timeRef.current >= duration(projectRef.current.clips) - 0.02) seek(0);
+      const length =
+        modeRef.current === 'timing'
+          ? (projectRef.current.source?.duration ?? 0)
+          : duration(projectRef.current.clips);
+      if (timeRef.current >= length - 0.02) seek(0);
       void video.current.play().catch((e) => notice(explain(e)));
     } else video.current.pause();
   }, [file, notice, seek]);
   useEffect(() => {
     const keys = (e: KeyboardEvent) => {
-      if ((e.target as HTMLElement).closest('input,textarea,select,button,[role="dialog"]')) return;
+      const target = e.target as HTMLElement;
+      if (
+        target.closest('input,textarea,select,[role="dialog"],dialog') ||
+        (target.closest('button') &&
+          ['Space', 'ArrowLeft', 'ArrowRight'].includes(e.code) &&
+          !target.closest('.timing-cue-body,.timing-chord,.clip-block'))
+      )
+        return;
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z') {
         e.preventDefault();
         if (e.shiftKey) redo();
         else undo();
+      } else if (e.ctrlKey || e.metaKey || e.altKey) {
+        return;
       } else if (e.code === 'Space') {
         e.preventDefault();
         play();
+      } else if (!job && e.key.toLowerCase() === 't' && modeRef.current === 'timing') {
+        e.preventDefault();
+        tapNextLine();
+      } else if (!job && e.key.toLowerCase() === 's') {
+        e.preventDefault();
+        if (modeRef.current === 'timing') splitSelectedCue();
+        else
+          edit((next) => {
+            next.clips = splitAt(next.clips, timeRef.current);
+          });
       } else if (e.key === 'ArrowRight' || e.key === 'ArrowLeft') {
         e.preventDefault();
         seek(timeRef.current + (e.key === 'ArrowRight' ? 1 : -1) * (e.shiftKey ? 1 / 30 : 1));
@@ -359,7 +452,7 @@ export default function App() {
     };
     window.addEventListener('keydown', keys);
     return () => window.removeEventListener('keydown', keys);
-  }, [play, seek, redo, undo]);
+  }, [play, seek, redo, undo, job, selectedCue, tapDone, p, sourceTime]);
 
   function finishWorker() {
     clearTimeout(cancelTimer.current);
@@ -615,6 +708,70 @@ export default function App() {
       if (!(error instanceof DOMException && error.name === 'AbortError')) notice(explain(error));
     }
   }
+  function tapNextLine() {
+    if (!file || !p.source || !p.cues.length || job) return;
+    if (tapDone) {
+      notice('All lines have been marked. Select a line to time it again.');
+      return;
+    }
+    const index = selectedCue ? p.cues.findIndex((c) => c.id === selectedCue) : 0;
+    if (index < 0) return;
+    const at = video.current?.currentTime ?? sourceTime;
+    if (at >= p.source.duration - MIN_CUE) {
+      notice('Seek earlier to leave room for this line.');
+      return;
+    }
+    update((next) => {
+      const cue = next.cues[index];
+      const delta = at - cue.start;
+      cue.start = at;
+      cue.end = Math.max(at + MIN_CUE, Math.min(next.source!.duration, cue.end + delta));
+      cue.chords = cue.chords.map((ch) => ({
+        ...ch,
+        at: clamp(ch.at + delta, 0, next.source!.duration),
+      }));
+      cue.timing = 'manual';
+      cue.confidence = 1;
+      if (index > 0 && next.cues[index - 1].start < at) {
+        next.cues[index - 1].end = at;
+        next.cues[index - 1].timing = 'manual';
+      }
+    });
+    setSelectedCue(p.cues[index + 1]?.id ?? null);
+    setTapDone(index === p.cues.length - 1);
+    notice(
+      `Marked line ${index + 1} at ${at.toFixed(3)}s${index + 1 < p.cues.length ? '. Tap T for the next line.' : '. All lines marked.'}`,
+    );
+  }
+  function splitSelectedCue() {
+    if (!selectedCue || job) return;
+    const index = p.cues.findIndex((c) => c.id === selectedCue);
+    if (index < 0) return;
+    const parts = splitCue(p.cues[index], video.current?.currentTime ?? sourceTime);
+    if (!parts) {
+      notice('Place the source playhead inside this line to split near a word boundary.');
+      return;
+    }
+    if (
+      update((next) => {
+        next.cues.splice(index, 1, ...parts);
+      })
+    ) {
+      setSelectedCue(parts[1].id);
+      setTapDone(false);
+    }
+  }
+  function mergeSelectedCue() {
+    if (!selectedCue || job) return;
+    const index = p.cues.findIndex((c) => c.id === selectedCue);
+    if (index < 0 || !p.cues[index + 1]) {
+      notice('Select a line with a following line to merge.');
+      return;
+    }
+    update((next) => {
+      next.cues.splice(index, 2, mergeCues(next.cues[index], next.cues[index + 1]));
+    });
+  }
   const setCue = (cue: Cue, mutate: (c: Cue) => void) =>
     update((next) => {
       const c = next.cues.find((x) => x.id === cue.id)!;
@@ -635,7 +792,7 @@ export default function App() {
         </a>
         <div className="project-title">
           <span className="slash">/</span>
-          <input
+          <HistoryInput
             aria-label="Project name"
             maxLength={160}
             value={p.name}
@@ -787,7 +944,10 @@ export default function App() {
                 id={`tab-${t}`}
                 aria-controls={`panel-${t}`}
                 key={t}
-                onClick={() => setTab(t)}
+                onClick={() => {
+                  setTab(t);
+                  if (t === 'video' && timelineMode !== 'edit') changeTimelineMode('edit');
+                }}
               >
                 {i === 0 ? (
                   <Music2 size={15} />
@@ -858,6 +1018,14 @@ export default function App() {
                           <details
                             className={`cue-card ${sourceTime >= cue.start && sourceTime < cue.end ? 'cue-active' : ''}`}
                             key={cue.id}
+                            data-cue-id={cue.id}
+                            open={selectedCue === cue.id}
+                            onToggle={(event) => {
+                              if (event.currentTarget.open) {
+                                setSelectedCue(cue.id);
+                                setTapDone(false);
+                              } else if (selectedCue === cue.id) setSelectedCue(null);
+                            }}
                           >
                             <summary>
                               <span className="cue-number">
@@ -881,7 +1049,7 @@ export default function App() {
                             <div className="cue-controls">
                               <label className="field">
                                 <span>Lyric text</span>
-                                <input
+                                <HistoryInput
                                   aria-label={`Line ${index + 1} text`}
                                   value={cue.text}
                                   onChange={(e) =>
@@ -932,7 +1100,7 @@ export default function App() {
                                 <div className="chord-edit" key={ch.id}>
                                   <label className="field">
                                     <span>Chord {ci + 1}</span>
-                                    <input
+                                    <HistoryInput
                                       aria-label={`Line ${index + 1} chord ${ci + 1}`}
                                       maxLength={40}
                                       value={ch.symbol}
@@ -1011,7 +1179,7 @@ export default function App() {
                 <Section title="Typography">
                   <label className="range-field">
                     Font size <span>{p.style.fontSize}px</span>
-                    <input
+                    <HistoryInput
                       aria-label="Font size"
                       type="range"
                       min={16}
@@ -1027,7 +1195,7 @@ export default function App() {
                   <div className="field-grid">
                     <label className="field">
                       Lyric color
-                      <input
+                      <HistoryInput
                         aria-label="Lyric color"
                         type="color"
                         value={p.style.textColor}
@@ -1040,7 +1208,7 @@ export default function App() {
                     </label>
                     <label className="field">
                       Chord color
-                      <input
+                      <HistoryInput
                         aria-label="Chord color"
                         type="color"
                         value={p.style.chordColor}
@@ -1056,7 +1224,7 @@ export default function App() {
                 <Section title="Readability">
                   <label className="range-field">
                     Background <span>{Math.round(p.style.background * 100)}%</span>
-                    <input
+                    <HistoryInput
                       aria-label="Overlay background"
                       type="range"
                       min={0}
@@ -1072,7 +1240,7 @@ export default function App() {
                   </label>
                   <label className="range-field">
                     Bottom margin <span>{p.style.bottom}px</span>
-                    <input
+                    <HistoryInput
                       aria-label="Bottom margin"
                       type="range"
                       min={12}
@@ -1228,7 +1396,7 @@ export default function App() {
                       Volume
                     </span>
                     <span>{p.audio.muted ? 'Muted' : `${Math.round(p.audio.volume * 100)}%`}</span>
-                    <input
+                    <HistoryInput
                       aria-label="Audio volume"
                       type="range"
                       min={0}
@@ -1321,7 +1489,7 @@ export default function App() {
             <div className="preview-toolbar">
               <span>
                 <span className="live-dot" />
-                PREVIEW
+                {timelineMode === 'timing' ? 'SOURCE TIMING PREVIEW' : 'EDITED PREVIEW'}
               </span>
               <div>
                 <span>{p.aspect}</span>
@@ -1359,6 +1527,10 @@ export default function App() {
                       onPlay={() => setPlaying(true)}
                       onPause={() => setPlaying(false)}
                       onEnded={() => {
+                        if (modeRef.current === 'timing') {
+                          setTime(projectRef.current.source?.duration ?? 0);
+                          return;
+                        }
                         const next = projectRef.current.clips[playingClip.current + 1];
                         if (next && video.current) {
                           playingClip.current++;
@@ -1425,7 +1597,7 @@ export default function App() {
                   variant="ghost"
                   size="icon"
                   aria-label={playing ? 'Pause' : 'Play'}
-                  disabled={!file || !p.clips.length}
+                  disabled={!file || (timelineMode === 'edit' && !p.clips.length)}
                   onClick={play}
                 >
                   {playing ? (
@@ -1437,16 +1609,16 @@ export default function App() {
                 <span className="timecode">
                   {formatTime(time)}
                   <i>/</i>
-                  <span>{formatTime(total)}</span>
+                  <span>{formatTime(playbackDuration)}</span>
                 </span>
               </div>
               <input
                 aria-label="Playhead"
                 type="range"
                 min={0}
-                max={total || 1}
+                max={playbackDuration || 1}
                 step={0.01}
-                value={Math.min(time, total)}
+                value={Math.min(time, playbackDuration)}
                 disabled={!file}
                 onChange={(e) => seek(+e.target.value)}
               />
@@ -1454,153 +1626,203 @@ export default function App() {
             </div>
           </section>
 
-          <section className="timeline-panel" aria-label="Video timeline">
-            <div className="timeline-toolbar">
-              <div className="inline-icon">
-                <AudioLines size={16} />
-                <h2>Timeline</h2>
-                <span className="count-pill">
-                  {p.clips.length} clip{p.clips.length === 1 ? '' : 's'}
-                </span>
-              </div>
-              <div className="timeline-tools">
-                <Button
-                  variant="ghost"
-                  size="icon"
-                  aria-label="Undo"
-                  title="Undo (Ctrl/Cmd+Z)"
-                  disabled={!past.length || !!job}
-                  onClick={undo}
-                >
-                  <Undo2 size={15} />
-                </Button>
-                <Button
-                  variant="ghost"
-                  size="icon"
-                  aria-label="Redo"
-                  disabled={!future.length || !!job}
-                  onClick={redo}
-                >
-                  <Redo2 size={15} />
-                </Button>
-                <span className="tool-divider" />
-                <Button
-                  variant="ghost"
-                  size="small"
-                  disabled={!file || !!job}
-                  onClick={() => {
-                    edit((n) => {
-                      n.clips = splitAt(n.clips, time);
-                    });
-                    setTab('video');
-                  }}
-                >
-                  <Scissors size={14} />
-                  Split
-                </Button>
-              </div>
-            </div>
-            <div className="timeline-body">
-              <div className="track-labels">
-                <span>VIDEO</span>
-                <span>
-                  <Music2 size={11} /> LYRICS
-                </span>
-              </div>
-              <div className="tracks">
-                <div className="ruler">
-                  {Array.from({ length: 7 }, (_, i) => (
-                    <span key={i}>{formatTime((total * i) / 6)}</span>
-                  ))}
+          <div className="timeline-switch" role="group" aria-label="Timeline view">
+            <Button
+              variant={timelineMode === 'edit' ? 'primary' : 'ghost'}
+              size="small"
+              aria-pressed={timelineMode === 'edit'}
+              onClick={() => changeTimelineMode('edit')}
+            >
+              Edited clips
+            </Button>
+            <Button
+              variant={timelineMode === 'timing' ? 'primary' : 'ghost'}
+              size="small"
+              aria-pressed={timelineMode === 'timing'}
+              onClick={() => changeTimelineMode('timing')}
+              disabled={!file}
+            >
+              Lyrics & chord timing
+            </Button>
+            <span>
+              {timelineMode === 'timing'
+                ? 'Time lyrics against the original source, including trimmed sections.'
+                : 'Preview the assembled video with cuts, repeats, and audio fades.'}
+            </span>
+          </div>
+          {timelineMode === 'timing' ? (
+            <TimingTimeline
+              project={p}
+              peaks={info?.peaks ?? []}
+              time={time}
+              selected={selectedCue}
+              disabled={!file || !!job}
+              onSeek={seek}
+              onSelect={(cueId) => {
+                video.current?.pause();
+                setSelectedCue(cueId);
+                setTapDone(false);
+                setTab('lyrics');
+              }}
+              onTap={tapNextLine}
+              onSplit={splitSelectedCue}
+              onMerge={mergeSelectedCue}
+              onNotice={notice}
+            />
+          ) : (
+            <section className="timeline-panel" aria-label="Video timeline">
+              <div className="timeline-toolbar">
+                <div className="inline-icon">
+                  <AudioLines size={16} />
+                  <h2>Timeline</h2>
+                  <span className="count-pill">
+                    {p.clips.length} clip{p.clips.length === 1 ? '' : 's'}
+                  </span>
                 </div>
-                <div className="video-track">
-                  {p.clips.length ? (
-                    p.clips.map((c, i) => (
-                      <button
-                        key={c.id}
-                        className={`clip-block ${selected === i ? 'clip-selected' : ''}`}
-                        style={{ width: `${((c.end - c.start) / total) * 100}%` }}
-                        onClick={() => {
-                          setSelected(i);
-                          setTab('video');
-                          seek(duration(p.clips.slice(0, i)));
-                        }}
-                        aria-label={`Select clip ${i + 1}`}
-                      >
-                        <span>
-                          <Video size={12} />
-                          {p.source?.name ?? 'Source video'}
-                        </span>
-                        <svg viewBox="0 0 160 30" preserveAspectRatio="none" aria-hidden="true">
-                          {(info?.peaks ?? []).map((_, k) => {
-                            const src = c.start + (k / 160) * (c.end - c.start);
-                            const peak =
-                              info?.peaks[
-                                Math.min(159, Math.floor((src / (p.source?.duration || 1)) * 160))
-                              ] ?? 0;
-                            return (
-                              <rect
-                                key={k}
-                                x={k}
-                                y={15 - Math.max(1, peak * 14)}
-                                width={0.65}
-                                height={Math.max(2, peak * 28)}
-                              />
-                            );
-                          })}
-                        </svg>
-                      </button>
-                    ))
-                  ) : (
-                    <div className="empty-track">Your video will land here</div>
-                  )}
-                </div>
-                <div className="lyric-track">
-                  {p.clips.flatMap((c, ci) => {
-                    const base = duration(p.clips.slice(0, ci));
-                    return p.cues
-                      .filter((cue) => cue.end > c.start && cue.start < c.end)
-                      .map((cue) => {
-                        const start = base + Math.max(c.start, cue.start) - c.start;
-                        const end = base + Math.min(c.end, cue.end) - c.start;
-                        return (
-                          <button
-                            key={`${c.id}-${cue.id}`}
-                            className="lyric-block"
-                            style={{
-                              left: `${(start / total) * 100}%`,
-                              width: `${((end - start) / total) * 100}%`,
-                            }}
-                            onClick={() => {
-                              seek(start);
-                              setTab('lyrics');
-                            }}
-                            title={cue.text}
-                          >
-                            {cue.text || 'Instrumental'}
-                          </button>
-                        );
+                <div className="timeline-tools">
+                  <Button
+                    variant="ghost"
+                    size="icon"
+                    aria-label="Undo"
+                    title="Undo (Ctrl/Cmd+Z)"
+                    disabled={!canUndo || !!job}
+                    onClick={undo}
+                  >
+                    <Undo2 size={15} />
+                  </Button>
+                  <Button
+                    variant="ghost"
+                    size="icon"
+                    aria-label="Redo"
+                    disabled={!future.length || !!job}
+                    onClick={redo}
+                  >
+                    <Redo2 size={15} />
+                  </Button>
+                  <span className="tool-divider" />
+                  <Button
+                    variant="ghost"
+                    size="small"
+                    disabled={!file || !!job}
+                    onClick={() => {
+                      edit((n) => {
+                        n.clips = splitAt(n.clips, time);
                       });
-                  })}
-                  {!p.cues.length && (
-                    <span className="empty-track">Lyrics & chords, perfectly placed</span>
+                      setTab('video');
+                    }}
+                  >
+                    <Scissors size={14} />
+                    Split
+                  </Button>
+                </div>
+              </div>
+              <div className="timeline-body">
+                <div className="track-labels">
+                  <span>VIDEO</span>
+                  <span>
+                    <Music2 size={11} /> LYRICS
+                  </span>
+                </div>
+                <div className="tracks">
+                  <div className="ruler">
+                    {Array.from({ length: 7 }, (_, i) => (
+                      <span key={i}>{formatTime((total * i) / 6)}</span>
+                    ))}
+                  </div>
+                  <div className="video-track">
+                    {p.clips.length ? (
+                      p.clips.map((c, i) => (
+                        <button
+                          key={c.id}
+                          className={`clip-block ${selected === i ? 'clip-selected' : ''}`}
+                          style={{ width: `${((c.end - c.start) / total) * 100}%` }}
+                          onClick={() => {
+                            setSelected(i);
+                            setTab('video');
+                            seek(duration(p.clips.slice(0, i)));
+                          }}
+                          aria-label={`Select clip ${i + 1}`}
+                        >
+                          <span>
+                            <Video size={12} />
+                            {p.source?.name ?? 'Source video'}
+                          </span>
+                          <svg viewBox="0 0 160 30" preserveAspectRatio="none" aria-hidden="true">
+                            {Array.from({ length: info?.peaks.length ? 160 : 0 }, (_, k) => {
+                              const src = c.start + (k / 160) * (c.end - c.start);
+                              const peak =
+                                info?.peaks[
+                                  Math.min(
+                                    info!.peaks.length - 1,
+                                    Math.floor(
+                                      (src / (p.source?.duration || 1)) * info!.peaks.length,
+                                    ),
+                                  )
+                                ] ?? 0;
+                              return (
+                                <rect
+                                  key={k}
+                                  x={k}
+                                  y={15 - Math.max(1, peak * 14)}
+                                  width={0.65}
+                                  height={Math.max(2, peak * 28)}
+                                />
+                              );
+                            })}
+                          </svg>
+                        </button>
+                      ))
+                    ) : (
+                      <div className="empty-track">Your video will land here</div>
+                    )}
+                  </div>
+                  <div className="lyric-track">
+                    {p.clips.flatMap((c, ci) => {
+                      const base = duration(p.clips.slice(0, ci));
+                      return p.cues
+                        .filter((cue) => cue.end > c.start && cue.start < c.end)
+                        .map((cue) => {
+                          const start = base + Math.max(c.start, cue.start) - c.start;
+                          const end = base + Math.min(c.end, cue.end) - c.start;
+                          return (
+                            <button
+                              key={`${c.id}-${cue.id}`}
+                              className="lyric-block"
+                              style={{
+                                left: `${(start / total) * 100}%`,
+                                width: `${((end - start) / total) * 100}%`,
+                              }}
+                              onClick={() => {
+                                seek(start);
+                                setTab('lyrics');
+                              }}
+                              title={cue.text}
+                            >
+                              {cue.text || 'Instrumental'}
+                            </button>
+                          );
+                        });
+                    })}
+                    {!p.cues.length && (
+                      <span className="empty-track">Lyrics & chords, perfectly placed</span>
+                    )}
+                  </div>
+                  {total > 0 && (
+                    <div className="playhead-line" style={{ left: `${(time / total) * 100}%` }}>
+                      <span />
+                    </div>
                   )}
                 </div>
-                {total > 0 && (
-                  <div className="playhead-line" style={{ left: `${(time / total) * 100}%` }}>
-                    <span />
-                  </div>
-                )}
               </div>
-            </div>
-            <div className="timeline-footer">
-              <span>
-                <ShieldCheck size={12} />
-                Private by design
-              </span>
-              <span>Source-time cues · non-destructive edits</span>
-            </div>
-          </section>
+              <div className="timeline-footer">
+                <span>
+                  <ShieldCheck size={12} />
+                  Private by design
+                </span>
+                <span>Source-time cues · non-destructive edits</span>
+              </div>
+            </section>
+          )}
         </div>
       </main>
 
