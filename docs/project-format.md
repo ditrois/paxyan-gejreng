@@ -1,0 +1,22 @@
+# Portable project format (version 1)
+
+The runtime contract is [`src/lib/project.ts`](../src/lib/project.ts), validated with Zod before import, recovery, worker start and edits. A `.guitarproject.json` is UTF-8 JSON, maximum 10 MB. It contains editing data and a source identity, never media bytes, absolute paths, File handles, permissions or object URLs. Unknown future versions are rejected while the open session remains unchanged. Version-one additive defaults preserve earlier version-one files; there is no speculative migration of unsupported formats.
+
+| Field                                    | Contract                                                                                                                                                                |
+| ---------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `version`, `id`, `name`, `revision`      | Version `1`; stable project ID; editable display name; nonnegative content revision (older files default to zero).                                                      |
+| `source`                                 | Null or original filename/size/mtime, full-file SHA-256, duration and oriented display dimensions/rotation. Filename is a relink hint, not permission to access a path. |
+| `lyrics`, `song`                         | Original pasted source; optional title/key/capo/show. Reviewed/edited cue text is stored separately from the pasted source.                                             |
+| `cues`                                   | Stable ID, text, source-second start/end, section, `estimate`/`aligned`/`manual`, confidence and independent chord events.                                              |
+| chord event                              | Stable ID, symbol, Unicode code-point offset into parent text, and independent source-second `at`. A chord-only cue may have empty text and offset zero.                |
+| `clips`                                  | Ordered stable-ID source ranges `{id,start,end}`. Gaps cut material; repeated/overlapping ranges repeat source content. No destructive media edit occurs.               |
+| `style`                                  | Font size, validated hex lyric/chord colors, background opacity, bottom margin, outline width. Both renderers use the same bundled font files.                          |
+| `aspect`, `resolution`, `fit`, `framing` | 16:9/9:16/1:1; 720/1080; contain/cover; normalized x/y and 1–3× zoom. Earlier files default to centered 1× framing.                                                     |
+| `audio`                                  | Volume 0–1, mute, and output-timeline fade-in/out (0–10 s). Overlapping fades use the minimum envelope, not a boosted sum.                                              |
+| `exportQuality`                          | Small/balanced/high (2/4/8 Mbps target video bitrate); older files default balanced.                                                                                    |
+
+Limits include 1,500 cues, 500 clips, 100,000 total cue characters, 20,000 chord events, 4,000 characters/200 chords per cue, 40-character chord labels, valid source bounds and globally unique item IDs. Invalid intervals, duplicate IDs, out-of-text chord anchors, nonfinite numbers and unsupported versions are rejected. Overlapping cue intervals remain editable and are marked for review; the first active cue is rendered.
+
+The session revision is separate from serialized content revision. Recovery/open advances the session epoch without rewriting the recovered file merely because another tab read it. Edits/undo/cancel stamp a new content revision. Export/job metadata records the immutable session snapshot revision shown in the export UI. Local recovery compares expected raw file contents under a Web Lock before writing; a stale tab gets a conflict and must download its JSON/reload.
+
+After open/reload, select the original source. A streaming full-file fingerprint detects changed bytes without buffering the whole file. A different source requires confirmation before clips/timings reset; text/style remain. Rejected imports never replace current work. Keep portable JSON and the source together: browser-local files can be evicted, and the manifest cannot restore file permissions.

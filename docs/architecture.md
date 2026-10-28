@@ -59,13 +59,13 @@ Export-cache cleanup and rendering coordinate through a shared/exclusive Web Loc
 
 ## Models and network
 
-Only explicit Auto-sync starts the model download. Whisper tiny is pinned to `Xenova/whisper-tiny` revision `5332fcc35e32a33b86612b9a57a89be7906102b1`. WASM compatibility mode uses one thread and needs no COOP/COEP. Experimental WebGPU requires device support.
+Only explicit Auto-sync starts the model/runtime download. The locked ONNX binary is split into <25 MiB same-origin assets, assembled into one bounded buffer, and verified with SHA-256. Its module is verified separately and loaded as a local Blob URL. Cache Storage retains these optional downloads independently of the app shell. Whisper tiny is pinned to `Xenova/whisper-tiny` revision `5332fcc35e32a33b86612b9a57a89be7906102b1`. WASM compatibility mode uses one thread and needs no COOP/COEP. Experimental WebGPU requires device support.
 
 The loader creates the model, tokenizer, and processor with explicit options, and fixes the remote model URL template to that revision. This avoids unpinned metadata probes in Transformers.js 4.3's convenience pipeline discovery that can fail during offline startup.
 
 Audio is decoded in chunks into a bounded mono 16 kHz inference buffer (maximum approximately 38.4 MB for the enforced ten-minute limit), not full-rate multichannel PCM or decoded video. Model loading itself adds a separate device-dependent memory requirement. The word matching algorithm is bounded to 2,500 supplied and 5,000 recognized words.
 
-Downloads come from the pinned model's Hugging Face static endpoints, dependency-versioned ONNX runtime assets on jsDelivr, and application assets produced by Vite. No remote inference, browser SpeechRecognition service, account service, application database, or analytics endpoint is used.
+Downloads come from the pinned model's Hugging Face static endpoints, application assets produced by Vite, including same-origin verified ONNX runtime chunks/module. No remote inference, browser SpeechRecognition service, account service, application database, or analytics endpoint is used.
 
 ## Decisions still requiring phase 0 evidence
 

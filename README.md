@@ -4,7 +4,7 @@ A guitar lyric/chord video editor that runs on your device. Open an original or 
 
 **No backend, accounts, database (including IndexedDB), user-media uploads, remote inference, or automatic telemetry.** The website downloads application/model assets. Video, audio, lyrics, projects, analysis, and rendering stay in your browser.
 
-This is a working preview of the [MVP roadmap](https://github.com/ditrois/youtube-chrod-gitar/issues/1), not a completed beta. Singing accuracy, the broad device matrix, and the remaining phase exit gates are still open.
+This is a working preview of the [MVP roadmap](https://github.com/ditrois/youtube-chrod-gitar/issues/1), not a completed beta. Singing accuracy, physical-device validation and creator-pilot acceptance gates remain open. The [private beta deployment target](https://chordcut-ditrois-studio.dearaspen34.chatgpt.site) uses owner access; publication status is recorded on [#23](https://github.com/ditrois/youtube-chrod-gitar/issues/23).
 
 ![Chordcut editor preview](docs/images/editor.png)
 
@@ -84,21 +84,19 @@ Continuous text/slider edits are grouped into one undo step per field-focus sess
 - **Download local diagnostics** creates a small file with stage codes, elapsed time, random job IDs, revision numbers and capability flags. It omits names, project IDs, media, lyrics, paths and raw errors. Nothing is sent automatically.
 - Export offers small/balanced/high quality (2/4/8 Mbps target video bitrate), probes audio/video encoders and the 48 kHz audio path, and checks estimated storage before encoding.
 - Export writes progressively to a chosen filesystem destination when supported, otherwise to OPFS and then a browser download. **Clear export cache** removes app-owned cached exports after you have saved downloads; it preserves project recovery and original videos.
-- A small service worker caches the shell/static assets. Warmed editing and export work offline. Local model assets need a successful first download before offline inference is possible.
+- A build-versioned service worker precaches all small shell/worker/font assets. Updates wait until editor tabs close; they never reload active work. Warmed editing and export work offline. Local model assets need a successful first download before offline inference is possible.
 
 ## Automatic timing
 
-The timing worker uses a pinned, quantized multilingual Whisper tiny model through Transformers.js/ONNX Runtime Web. Compatibility mode uses single-thread WASM; WebGPU is experimental and opt-in. The first model download is roughly 100 MB, plus the runtime. Cancel terminates the local worker. Manual timing is always available.
+The timing worker uses a pinned, quantized multilingual Whisper tiny model through Transformers.js/ONNX Runtime Web. Compatibility mode uses single-thread WASM; WebGPU is experimental and opt-in. The first download is about 70 MB total (44 MB model files plus 27 MB runtime). Cancel terminates the local worker. Manual timing is always available.
 
 Timestamped model words are matched to the supplied lyrics using monotonic sequence alignment. The model never replaces the supplied text or guesses chords. Unmatched lines retain review status; manually timed lines are preserved. Singing, repeats, silence, and instrumental passages require the phase 0 benchmark and review.
 
 ## Verification
 
 ```sh
-npm test
-npm run build
 npx playwright install --with-deps chromium
-npm run test:e2e
+bash scripts/ci-local.sh
 ```
 
 Browser tests also need `ffmpeg`/`ffprobe` for independent validation of the generated video/audio. To use an installed Chromium in Linux:
@@ -109,7 +107,7 @@ PLAYWRIGHT_CHROMIUM_EXECUTABLE=/usr/bin/chromium npm run test:e2e
 
 The tests exercise local editing, cue correction, undo/redo, JSON round-trip/relink, offline export and reload, malformed files, cancellation/retry, mute preservation, and concurrent-tab recovery. A generated VFR fixture additionally checks cut/reorder/repeat video colors, chord-overlay masks and audio frequencies through a real offline export. [Fixture provenance](tests/fixtures/README.md) records the synthetic inputs; no song or user recording is included.
 
-See [architecture](docs/architecture.md) and [validation/remaining work](docs/validation.md). CI runs build, core tests, and browser tests on PRs.
+See the [workflow/screens](docs/product.md), [project format](docs/project-format.md), [support matrix](docs/support.md), [privacy/license review](docs/privacy.md), [architecture](docs/architecture.md), [release guide](docs/release.md) and [validation evidence](docs/validation.md). CI runs format lint, strict types/build, core tests and browser tests on PRs.
 
 ## Current preview limits
 
@@ -117,4 +115,4 @@ See [architecture](docs/architecture.md) and [validation/remaining work](docs/va
 - 720p/1080p output with fit/fill, free crop positioning and zoom. Clip and source cue/chord dragging, trimming and zoom are available. The on-device library keeps up to 50 project copies and lists retained exports; portable JSON backups remain essential.
 - The supported codec path is checked at runtime. Tested WebM output is documented; broad H.264/AAC/HEVC/VFR/rotation/device coverage remains open.
 - Local inference is a draft timing aid. Singing accuracy and the WebGPU/device performance matrix are not established by the synthetic-video export tests.
-- Static hosting must serve the generated JS/WASM with correct MIME/CORS and adequate asset limits. The current ONNX WASM asset is about 26.9 MB; hosts with a 25 MiB per-file cap need a separate compatible asset-hosting strategy. No deployment is made by this PR.
+- Static hosting must serve the generated JS/WASM with correct MIME/CORS and adequate asset limits. The 26.9 MB ONNX WASM runtime is split into same-origin assets below 25 MiB and verified with SHA-256 before use. The build enforces the asset limit. See the static [release/rollback guide](docs/release.md).

@@ -22,7 +22,7 @@ import { loadFonts } from '../lib/fonts';
 import { workerRequestSchema } from '../lib/worker-contracts';
 import { contextSchema, type JobContext, type Stage } from '../lib/jobs';
 import { retainOutput } from '../lib/library';
-import type { WorkerRequest, WorkerResult } from '../lib/media';
+import type { WorkerRequest } from '../lib/media';
 
 let canceled = false;
 let context: JobContext | undefined;

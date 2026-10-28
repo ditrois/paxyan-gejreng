@@ -1,12 +1,13 @@
 /// <reference lib="webworker" />
 import { Input, ALL_FORMATS, BlobSource, AudioSampleSink } from 'mediabunny';
 import { alignWords, type Word } from '../lib/lyrics';
-import type { Cue } from '../lib/project';
+import { localRuntime } from '../lib/runtime';
 
 import { alignRequestSchema, type AlignRequest } from '../lib/worker-contracts';
 import { contextSchema, type JobContext, type Stage } from '../lib/jobs';
 let context: JobContext | undefined,
   stage: Stage = 'prepare';
+let runtimeModuleUrl: string | undefined;
 let last = { message: 'Preparing local timing', progress: 0 };
 const send = (message: object) => self.postMessage({ ...message, context, stage });
 const status = (message: string, progress: number) => {
@@ -51,6 +52,8 @@ self.onmessage = async ({ data: raw }) => {
     });
   } finally {
     clearInterval(heartbeat);
+    if (runtimeModuleUrl) URL.revokeObjectURL(runtimeModuleUrl);
+    runtimeModuleUrl = undefined;
     context = undefined;
   }
 };
@@ -119,6 +122,10 @@ async function analyze(data: AlignRequest) {
     env.remotePathTemplate = '{model}/resolve/5332fcc35e32a33b86612b9a57a89be7906102b1/';
     // Single-thread WASM works on static hosts without cross-origin isolation.
     env.backends.onnx.wasm!.numThreads = 1;
+    const runtime = await localRuntime();
+    runtimeModuleUrl = runtime.moduleUrl;
+    env.backends.onnx.wasm!.wasmBinary = runtime.binary;
+    env.backends.onnx.wasm!.wasmPaths = { mjs: runtime.moduleUrl };
     const modelId = 'Xenova/whisper-tiny';
     const options = {
       revision: '5332fcc35e32a33b86612b9a57a89be7906102b1',

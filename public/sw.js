@@ -1,54 +1,51 @@
-// App-shell cache only. Project files use OPFS; inference assets use Transformers.js's Cache Storage.
-const CACHE = 'chordcut-shell-v1';
+// Generated build identity and complete small static shell. Model/runtime files
+// are downloaded only when Auto-sync is requested and use separate caches.
+const VERSION = '__BUILD_VERSION__';
+const PRECACHE = '__PRECACHE_URLS__';
+const CACHE = 'chordcut-shell-' + VERSION;
 self.addEventListener('install', (event) => {
   event.waitUntil(
     (async () => {
       const cache = await caches.open(CACHE);
-      const response = await fetch('/index.html', { cache: 'reload' });
-      if (!response.ok) throw new Error('App shell is unavailable');
-      const html = await response.clone().text();
-      await cache.put('/index.html', response);
-      // The first document loads before this worker controls the page. Cache its entry assets explicitly.
-      const entries = [...html.matchAll(/(?:src|href)="(\/assets\/[^\"]+)"/g)].map(
-        (match) => match[1],
+      await cache.addAll(PRECACHE);
+    })(),
+  );
+  // Never skipWaiting: an update must not replace assets under active edits/jobs.
+});
+self.addEventListener('activate', (event) => {
+  event.waitUntil(
+    (async () => {
+      // Keep this build and one preceding shell for offline recovery/rollback.
+      const names = (await caches.keys()).filter((name) => name.startsWith('chordcut-shell-'));
+      const previous = names.filter((name) => name !== CACHE).at(-1);
+      await Promise.all(
+        names
+          .filter((name) => name !== CACHE && name !== previous)
+          .map((name) => caches.delete(name)),
       );
-      await cache.addAll(['/favicon.svg', ...entries]);
+      await self.clients.claim();
     })(),
   );
 });
-self.addEventListener('activate', (event) => {
-  event.waitUntil(self.clients.claim());
-});
 self.addEventListener('fetch', (event) => {
-  const { request } = event;
-  const url = new URL(request.url);
+  const { request } = event,
+    url = new URL(request.url);
   if (request.method !== 'GET' || url.origin !== self.location.origin) return;
   if (request.mode === 'navigate') {
+    // Serve a coherent immutable shell until the next normal activation. A new
+    // page cannot accidentally save a different build's index into this cache.
     event.respondWith(
-      fetch(request)
-        .then((response) => {
-          if (response.ok) {
-            const copy = response.clone();
-            event.waitUntil(caches.open(CACHE).then((cache) => cache.put('/index.html', copy)));
-          }
-          return response;
-        })
-        .catch(() => caches.match('/index.html')),
+      caches
+        .open(CACHE)
+        .then(async (cache) => (await cache.match('/index.html')) || fetch(request)),
     );
-  } else if (url.pathname.startsWith('/assets/') || url.pathname === '/favicon.svg') {
-    // Hashed, same-origin public assets are invariant across Origin request headers.
+  } else if (PRECACHE.includes(url.pathname)) {
     event.respondWith(
-      caches.match(request, { ignoreVary: true }).then(
-        (hit) =>
-          hit ||
-          fetch(request).then((response) => {
-            if (response.ok) {
-              const copy = response.clone();
-              event.waitUntil(caches.open(CACHE).then((cache) => cache.put(request, copy)));
-            }
-            return response;
-          }),
-      ),
+      caches
+        .open(CACHE)
+        .then(
+          async (cache) => (await cache.match(request, { ignoreVary: true })) || fetch(request),
+        ),
     );
   }
 });
