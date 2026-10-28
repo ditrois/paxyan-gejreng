@@ -6,6 +6,7 @@ import {
   ChevronLeft,
   ChevronRight,
   CircleHelp,
+  CopyPlus,
   Download,
   FolderOpen,
   Guitar,
@@ -34,6 +35,8 @@ import { Button } from './components/ui/button';
 import { useEditor } from './lib/store';
 import { HistoryInput } from './components/HistoryInput';
 import { TimingTimeline } from './components/TimingTimeline';
+import { ClipTimeline } from './components/ClipTimeline';
+import { lastClipSample, MIN_CLIP, reorderClips, trimClip } from './lib/clips';
 import { clamp, mergeCues, MIN_CUE, outputTimeForSource, splitCue } from './lib/timing';
 import {
   dimensions,
@@ -129,7 +132,7 @@ export default function App() {
   const [time, setTime] = useState(0);
   const timeRef = useRef(0);
   const [playing, setPlaying] = useState(false);
-  const [selected, setSelected] = useState(0);
+  const [selectedClip, setSelectedClip] = useState<string | null>(null);
   const [timelineMode, setTimelineMode] = useState<'edit' | 'timing'>('edit');
   const modeRef = useRef<'edit' | 'timing'>('edit');
   const [selectedCue, setSelectedCue] = useState<string | null>(null);
@@ -326,7 +329,10 @@ export default function App() {
     if (video.current && sourceMode) video.current.currentTime = next;
     else if (video.current && location) {
       playingClip.current = location.index;
-      video.current.currentTime = location.sourceTime;
+      video.current.currentTime = Math.min(location.sourceTime, lastClipSample(location.clip));
+    } else if (video.current) {
+      video.current.pause();
+      video.current.currentTime = 0;
     }
   }, []);
   function changeTimelineMode(mode: 'edit' | 'timing') {
@@ -355,7 +361,7 @@ export default function App() {
         setTime(timeRef.current);
       } else if (!element.paused && clip) {
         const before = duration(current.clips.slice(0, playingClip.current));
-        if (element.currentTime >= clip.end - 0.015 || element.ended) {
+        if (element.currentTime >= clip.end - 0.001 || element.ended) {
           const next = current.clips[playingClip.current + 1];
           if (next) {
             playingClip.current++;
@@ -365,6 +371,7 @@ export default function App() {
             element.pause();
             timeRef.current = duration(current.clips);
             setTime(timeRef.current);
+            element.currentTime = lastClipSample(clip);
           }
         } else {
           timeRef.current = before + Math.max(0, element.currentTime - clip.start);
@@ -375,7 +382,8 @@ export default function App() {
       if (ctx) {
         const d = dimensions(current);
         ctx.clearRect(0, 0, d.width, d.height);
-        drawOverlay(ctx, current, element.currentTime, d.width, d.height);
+        if (modeRef.current === 'timing' || current.clips.length)
+          drawOverlay(ctx, current, element.currentTime, d.width, d.height);
       }
       const gain =
         modeRef.current === 'timing'
@@ -418,6 +426,8 @@ export default function App() {
   }, [file, notice, seek]);
   useEffect(() => {
     const keys = (e: KeyboardEvent) => {
+      if (e.defaultPrevented) return;
+      if (useEditor.getState().gesture?.kind === 'pointer') return;
       const target = e.target as HTMLElement;
       if (
         target.closest('input,textarea,select,[role="dialog"],dialog') ||
@@ -441,10 +451,7 @@ export default function App() {
       } else if (!job && e.key.toLowerCase() === 's') {
         e.preventDefault();
         if (modeRef.current === 'timing') splitSelectedCue();
-        else
-          edit((next) => {
-            next.clips = splitAt(next.clips, timeRef.current);
-          });
+        else splitVideo();
       } else if (e.key === 'ArrowRight' || e.key === 'ArrowLeft') {
         e.preventDefault();
         seek(timeRef.current + (e.key === 'ArrowRight' ? 1 : -1) * (e.shiftKey ? 1 / 30 : 1));
@@ -534,7 +541,7 @@ export default function App() {
         setTime(0);
         timeRef.current = 0;
         setPlaying(false);
-        setSelected(0);
+        setSelectedClip(null);
         finishWorker();
         notice(
           same
@@ -587,7 +594,7 @@ export default function App() {
       setTime(0);
       timeRef.current = 0;
       replace(project);
-      setSelected(0);
+      setSelectedClip(null);
       notice('Project opened. Select its original video to relink it.');
     } catch (error) {
       notice(`Cannot open project: ${explain(error)}`);
@@ -779,7 +786,63 @@ export default function App() {
       c.timing = 'manual';
       c.confidence = 1;
     });
-  const clip = p.clips[Math.min(selected, p.clips.length - 1)];
+  const selected = Math.max(
+    0,
+    p.clips.findIndex((c) => c.id === selectedClip),
+  );
+  const clip = p.clips[selected];
+  function pauseClipEdit() {
+    video.current?.pause();
+  }
+  function selectClip(clipId: string, seekToStart: boolean) {
+    setSelectedClip(clipId);
+    setTab('video');
+    if (seekToStart) {
+      const clips = useEditor.getState().project.clips;
+      const index = clips.findIndex((c) => c.id === clipId);
+      if (index >= 0) seek(duration(clips.slice(0, index)));
+    }
+  }
+  function splitVideo() {
+    if (job || modeRef.current !== 'edit' || p.clips.length >= 500) return;
+    pauseClipEdit();
+    edit((next) => {
+      next.clips = splitAt(next.clips, timeRef.current);
+    });
+  }
+  function deleteClip() {
+    if (!clip || job) return;
+    pauseClipEdit();
+    setSelectedClip(p.clips[selected + 1]?.id ?? p.clips[selected - 1]?.id ?? null);
+    edit((next) => {
+      next.clips = next.clips.filter((c) => c.id !== clip.id);
+    });
+  }
+  function repeatClip() {
+    if (!clip || job || p.clips.length >= 500) return;
+    pauseClipEdit();
+    const repeated = { ...clip, id: id() };
+    edit((next) => {
+      next.clips.splice(selected + 1, 0, repeated);
+    });
+    setSelectedClip(repeated.id);
+  }
+  function moveClip(delta: number) {
+    if (!clip || job) return;
+    pauseClipEdit();
+    setSelectedClip(clip.id);
+    edit((next) => {
+      next.clips = reorderClips(next.clips, clip.id, selected + delta);
+    });
+  }
+  function restoreSource() {
+    if (!p.source || job) return;
+    const restored = { id: id(), start: 0, end: p.source.duration };
+    edit((next) => {
+      next.clips = [restored];
+    });
+    setSelectedClip(restored.id);
+  }
 
   return (
     <div className="app-shell">
@@ -1306,21 +1369,35 @@ export default function App() {
                         <NumberField
                           label="Clip source start"
                           value={clip.start}
-                          max={clip.end - 0.05}
+                          max={clip.end - Math.min(MIN_CLIP, clip.end - clip.start)}
                           onCommit={(n) =>
                             update((pr) => {
-                              pr.clips[Math.min(selected, pr.clips.length - 1)].start = n;
+                              pauseClipEdit();
+                              pr.clips[selected] = trimClip(
+                                pr.clips[selected],
+                                'start',
+                                n,
+                                pr.source!.duration,
+                                false,
+                              );
                             })
                           }
                         />
                         <NumberField
                           label="Clip source end"
                           value={clip.end}
-                          min={clip.start + 0.05}
+                          min={clip.start + Math.min(MIN_CLIP, clip.end - clip.start)}
                           max={p.source?.duration}
                           onCommit={(n) =>
                             update((pr) => {
-                              pr.clips[Math.min(selected, pr.clips.length - 1)].end = n;
+                              pauseClipEdit();
+                              pr.clips[selected] = trimClip(
+                                pr.clips[selected],
+                                'end',
+                                n,
+                                pr.source!.duration,
+                                false,
+                              );
                             })
                           }
                         />
@@ -1328,62 +1405,40 @@ export default function App() {
                       <div className="row-actions">
                         <Button
                           size="small"
-                          onClick={() =>
-                            edit((n) => {
-                              n.clips = splitAt(n.clips, time);
-                            })
+                          onClick={splitVideo}
+                          disabled={
+                            !file || !!job || timelineMode !== 'edit' || p.clips.length >= 500
                           }
                         >
-                          <Scissors size={13} />
-                          Split at playhead
+                          <Scissors size={13} /> Split at playhead
                         </Button>
-                        <Button
-                          size="small"
-                          onClick={() =>
-                            edit((n) => {
-                              n.clips.splice(selected, 1);
-                              setSelected(0);
-                            })
-                          }
-                        >
-                          <Trash2 size={13} />
-                          Delete clip
+                        <Button size="small" onClick={deleteClip} disabled={!file || !!job}>
+                          <Trash2 size={13} /> Delete clip
                         </Button>
                       </div>
                       <div className="row-actions">
                         <Button
                           size="small"
-                          disabled={selected <= 0}
-                          onClick={() =>
-                            edit((n) => {
-                              [n.clips[selected - 1], n.clips[selected]] = [
-                                n.clips[selected],
-                                n.clips[selected - 1],
-                              ];
-                              setSelected(selected - 1);
-                            })
-                          }
+                          disabled={!file || !!job || selected <= 0}
+                          onClick={() => moveClip(-1)}
                         >
-                          <ChevronLeft size={13} />
-                          Move earlier
+                          <ChevronLeft size={13} /> Move earlier
                         </Button>
                         <Button
                           size="small"
-                          disabled={selected >= p.clips.length - 1}
-                          onClick={() =>
-                            edit((n) => {
-                              [n.clips[selected + 1], n.clips[selected]] = [
-                                n.clips[selected],
-                                n.clips[selected + 1],
-                              ];
-                              setSelected(selected + 1);
-                            })
-                          }
+                          disabled={!file || !!job || selected >= p.clips.length - 1}
+                          onClick={() => moveClip(1)}
                         >
-                          Move later
-                          <ChevronRight size={13} />
+                          Move later <ChevronRight size={13} />
                         </Button>
                       </div>
+                      <Button
+                        size="small"
+                        onClick={repeatClip}
+                        disabled={!file || !!job || p.clips.length >= 500}
+                      >
+                        <CopyPlus size={13} /> Repeat clip
+                      </Button>
                     </>
                   ) : (
                     <p className="muted small">Import a video or undo to restore a clip.</p>
@@ -1512,7 +1567,7 @@ export default function App() {
             </div>
             <div className="preview-well">
               <div
-                className={`video-stage ${file ? 'loaded' : ''}`}
+                className={`video-stage ${file ? 'loaded' : ''} ${file && timelineMode === 'edit' && !p.clips.length ? 'no-clips' : ''}`}
                 style={{ aspectRatio: p.aspect.replace(':', '/') }}
               >
                 {url ? (
@@ -1528,7 +1583,7 @@ export default function App() {
                       onPause={() => setPlaying(false)}
                       onEnded={() => {
                         if (modeRef.current === 'timing') {
-                          setTime(projectRef.current.source?.duration ?? 0);
+                          seek(projectRef.current.source?.duration ?? 0);
                           return;
                         }
                         const next = projectRef.current.clips[playingClip.current + 1];
@@ -1536,10 +1591,15 @@ export default function App() {
                           playingClip.current++;
                           video.current.currentTime = next.start;
                           void video.current.play();
-                        }
+                        } else seek(duration(projectRef.current.clips));
                       }}
                     />
                     <canvas ref={overlay} width={size.width} height={size.height} />
+                    {timelineMode === 'edit' && !p.clips.length && (
+                      <div className="no-clips-message">
+                        All clips removed. Undo or restore the full source below.
+                      </div>
+                    )}
                   </>
                 ) : (
                   <div className="preview-empty">
@@ -1670,158 +1730,21 @@ export default function App() {
               onNotice={notice}
             />
           ) : (
-            <section className="timeline-panel" aria-label="Video timeline">
-              <div className="timeline-toolbar">
-                <div className="inline-icon">
-                  <AudioLines size={16} />
-                  <h2>Timeline</h2>
-                  <span className="count-pill">
-                    {p.clips.length} clip{p.clips.length === 1 ? '' : 's'}
-                  </span>
-                </div>
-                <div className="timeline-tools">
-                  <Button
-                    variant="ghost"
-                    size="icon"
-                    aria-label="Undo"
-                    title="Undo (Ctrl/Cmd+Z)"
-                    disabled={!canUndo || !!job}
-                    onClick={undo}
-                  >
-                    <Undo2 size={15} />
-                  </Button>
-                  <Button
-                    variant="ghost"
-                    size="icon"
-                    aria-label="Redo"
-                    disabled={!future.length || !!job}
-                    onClick={redo}
-                  >
-                    <Redo2 size={15} />
-                  </Button>
-                  <span className="tool-divider" />
-                  <Button
-                    variant="ghost"
-                    size="small"
-                    disabled={!file || !!job}
-                    onClick={() => {
-                      edit((n) => {
-                        n.clips = splitAt(n.clips, time);
-                      });
-                      setTab('video');
-                    }}
-                  >
-                    <Scissors size={14} />
-                    Split
-                  </Button>
-                </div>
-              </div>
-              <div className="timeline-body">
-                <div className="track-labels">
-                  <span>VIDEO</span>
-                  <span>
-                    <Music2 size={11} /> LYRICS
-                  </span>
-                </div>
-                <div className="tracks">
-                  <div className="ruler">
-                    {Array.from({ length: 7 }, (_, i) => (
-                      <span key={i}>{formatTime((total * i) / 6)}</span>
-                    ))}
-                  </div>
-                  <div className="video-track">
-                    {p.clips.length ? (
-                      p.clips.map((c, i) => (
-                        <button
-                          key={c.id}
-                          className={`clip-block ${selected === i ? 'clip-selected' : ''}`}
-                          style={{ width: `${((c.end - c.start) / total) * 100}%` }}
-                          onClick={() => {
-                            setSelected(i);
-                            setTab('video');
-                            seek(duration(p.clips.slice(0, i)));
-                          }}
-                          aria-label={`Select clip ${i + 1}`}
-                        >
-                          <span>
-                            <Video size={12} />
-                            {p.source?.name ?? 'Source video'}
-                          </span>
-                          <svg viewBox="0 0 160 30" preserveAspectRatio="none" aria-hidden="true">
-                            {Array.from({ length: info?.peaks.length ? 160 : 0 }, (_, k) => {
-                              const src = c.start + (k / 160) * (c.end - c.start);
-                              const peak =
-                                info?.peaks[
-                                  Math.min(
-                                    info!.peaks.length - 1,
-                                    Math.floor(
-                                      (src / (p.source?.duration || 1)) * info!.peaks.length,
-                                    ),
-                                  )
-                                ] ?? 0;
-                              return (
-                                <rect
-                                  key={k}
-                                  x={k}
-                                  y={15 - Math.max(1, peak * 14)}
-                                  width={0.65}
-                                  height={Math.max(2, peak * 28)}
-                                />
-                              );
-                            })}
-                          </svg>
-                        </button>
-                      ))
-                    ) : (
-                      <div className="empty-track">Your video will land here</div>
-                    )}
-                  </div>
-                  <div className="lyric-track">
-                    {p.clips.flatMap((c, ci) => {
-                      const base = duration(p.clips.slice(0, ci));
-                      return p.cues
-                        .filter((cue) => cue.end > c.start && cue.start < c.end)
-                        .map((cue) => {
-                          const start = base + Math.max(c.start, cue.start) - c.start;
-                          const end = base + Math.min(c.end, cue.end) - c.start;
-                          return (
-                            <button
-                              key={`${c.id}-${cue.id}`}
-                              className="lyric-block"
-                              style={{
-                                left: `${(start / total) * 100}%`,
-                                width: `${((end - start) / total) * 100}%`,
-                              }}
-                              onClick={() => {
-                                seek(start);
-                                setTab('lyrics');
-                              }}
-                              title={cue.text}
-                            >
-                              {cue.text || 'Instrumental'}
-                            </button>
-                          );
-                        });
-                    })}
-                    {!p.cues.length && (
-                      <span className="empty-track">Lyrics & chords, perfectly placed</span>
-                    )}
-                  </div>
-                  {total > 0 && (
-                    <div className="playhead-line" style={{ left: `${(time / total) * 100}%` }}>
-                      <span />
-                    </div>
-                  )}
-                </div>
-              </div>
-              <div className="timeline-footer">
-                <span>
-                  <ShieldCheck size={12} />
-                  Private by design
-                </span>
-                <span>Source-time cues · non-destructive edits</span>
-              </div>
-            </section>
+            <ClipTimeline
+              project={p}
+              peaks={info?.peaks ?? []}
+              time={time}
+              selected={clip?.id ?? null}
+              disabled={!file || !!job}
+              busy={!!job}
+              onSelect={selectClip}
+              onSeek={seek}
+              onEditStart={pauseClipEdit}
+              onSplit={splitVideo}
+              onDelete={deleteClip}
+              onDuplicate={repeatClip}
+              onRestore={restoreSource}
+            />
           )}
         </div>
       </main>

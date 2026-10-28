@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { sha256 } from '@noble/hashes/sha2.js';
+import { clipSegments, MIN_CLIP } from './clips';
 
 const time = z
   .number()
@@ -111,27 +112,29 @@ export function newProject(): Project {
     audio: { volume: 1, muted: false, fadeIn: 0, fadeOut: 0 },
   };
 }
-export const duration = (clips: Clip[]) => clips.reduce((sum, c) => sum + c.end - c.start, 0);
+export const duration = (clips: Clip[]) => clips.reduce((sum, c) => sum + (c.end - c.start), 0);
 export function locate(clips: Clip[], outputTime: number) {
-  let cursor = 0;
-  for (let index = 0; index < clips.length; index++) {
-    const clip = clips[index];
-    const length = clip.end - clip.start;
-    if (outputTime < cursor + length || index === clips.length - 1) {
+  for (const { clip, index, length, outputStart, outputEnd } of clipSegments(clips)) {
+    // Fractional source subtraction may put an exact cut a few ULPs after its output time.
+    if (outputTime < outputEnd - 1e-9 || index === clips.length - 1) {
       return {
         index,
         clip,
-        sourceTime: clip.start + Math.max(0, Math.min(length, outputTime - cursor)),
-        outputStart: cursor,
+        sourceTime: clip.start + Math.max(0, Math.min(length, outputTime - outputStart)),
+        outputStart,
       };
     }
-    cursor += length;
   }
   return null;
 }
 export function splitAt(clips: Clip[], at: number): Clip[] {
   const hit = locate(clips, at);
-  if (!hit || hit.sourceTime - hit.clip.start < 0.05 || hit.clip.end - hit.sourceTime < 0.05)
+  if (
+    !hit ||
+    clips.length >= 500 ||
+    hit.sourceTime - hit.clip.start < MIN_CLIP - 1e-9 ||
+    hit.clip.end - hit.sourceTime < MIN_CLIP - 1e-9
+  )
     return clips;
   return clips.flatMap((c, i) =>
     i === hit.index

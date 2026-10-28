@@ -17,6 +17,7 @@ import {
 } from 'mediabunny';
 import { dimensions, duration, gainAt, projectSchema } from '../lib/project';
 import { drawOverlay } from '../lib/draw';
+import { clipFrames, clipSegments, OUTPUT_FPS } from '../lib/clips';
 import type { WorkerRequest, WorkerResult } from '../lib/media';
 
 let canceled = false;
@@ -161,34 +162,32 @@ async function render(data: Extract<WorkerRequest, { kind: 'export' }>) {
       keyFrameInterval: 2,
     });
     const audioSource = atrack ? new AudioSampleSource({ codec: acodec, bitrate: 128000 }) : null;
-    output.addVideoTrack(source, { frameRate: 30 });
+    output.addVideoTrack(source, { frameRate: OUTPUT_FPS });
     if (audioSource) output.addAudioTrack(audioSource);
     await output.start();
     check();
     const sink = new CanvasSink(vtrack, { width, height, fit: p.fit, poolSize: 2 });
     const total = duration(p.clips);
-    let base = 0;
-    for (const clip of p.clips) {
+    for (const segment of clipSegments(p.clips)) {
+      const { clip, outputStart: clipBase } = segment;
       check();
-      const clipBase = base;
-      const length = clip.end - clip.start;
       const videoTask = async () => {
         // Sample at fixed output timestamps. Source VFR and cuts never accumulate wall-clock drift.
         function* timestamps() {
-          for (let f = 0; f < Math.ceil(length * 30); f++) yield clip.start + f / 30;
+          for (const frame of clipFrames(segment)) yield frame.sourceTime;
         }
-        let frame = 0;
+        const frames = clipFrames(segment);
+        let count = 0;
         for await (const wrapped of sink.canvasesAtTimestamps(timestamps())) {
           check();
-          const local = frame++ / 30;
-          const t = clip.start + local;
+          const frame = frames.next().value!;
           ctx.fillStyle = '#080a08';
           ctx.fillRect(0, 0, width, height);
           if (wrapped) ctx.drawImage(wrapped.canvas, 0, 0, width, height);
-          drawOverlay(ctx, p, t, width, height);
-          await source.add(clipBase + local, Math.min(1 / 30, length - local));
-          if (frame % 15 === 0)
-            progress('Rendering on your device', Math.min(0.98, (clipBase + local) / total));
+          drawOverlay(ctx, p, frame.sourceTime, width, height);
+          await source.add(frame.outputTime, frame.duration);
+          if (++count % 15 === 0)
+            progress('Rendering on your device', Math.min(0.98, frame.outputTime / total));
         }
       };
       const audioTask = async () => {
@@ -235,7 +234,6 @@ async function render(data: Extract<WorkerRequest, { kind: 'export' }>) {
         }
       };
       await Promise.all([videoTask(), audioTask()]);
-      base += length;
     }
     check();
     progress('Finishing your video', 0.99);

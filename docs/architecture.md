@@ -1,6 +1,6 @@
 # Browser-only architecture
 
-The agreed product/phase plan is saved in [roadmap #1](https://github.com/ditrois/youtube-chrod-gitar/issues/1) and its 22 task issues. This document records the implementation choices used in the first PR.
+The agreed product/phase plan is saved in [roadmap #1](https://github.com/ditrois/youtube-chrod-gitar/issues/1) and its 22 task issues. This document records the current implementation choices.
 
 | Concern              | Implementation                                                                                  |
 | -------------------- | ----------------------------------------------------------------------------------------------- |
@@ -21,6 +21,12 @@ All cue/chord times refer to the original source video. The edit decision list i
 
 Cues are clipped implicitly by the selected source ranges during playback/export. Splitting or deleting a clip never rewrites source timings or media bytes. Jobs receive immutable project snapshots; the app rejects alignment results when the revision changed during processing.
 
+`clips.ts` supplies the segment boundaries used by `locate()`, the edited waveform/cue projection, and worker video/audio export. Cut comparisons tolerate floating-point subtraction at fractional source times. VFR inputs retain second-based source timestamps; interactive trim handles snap to the nominal 30 fps output grid, while numeric inputs and existing project files retain subframe timestamps.
+
+`ClipTimeline` fixes its pixel/time scale during a pointer gesture. Reorder previews use a drop marker without shuffling the underlying list until release; trim previews update only the target source range. Both use the existing gesture history and defer autosave until commit. Escape/Ctrl/Cmd+Z, capture loss, window blur, focus changes or unmount cancel the gesture. Clip IDs keep selection stable across reorder/undo, and repeat creates a fresh ID without duplicating cues.
+
+Export samples each segment at 30 fps from its exact start, shortens its last sample to end exactly at the cut, and starts the next segment at the accumulated output boundary. Integer frame counts avoid floating-point phantom frames. Preview at the final output endpoint holds the last included sample instead of displaying a cue from beyond the trimmed range; an empty edit clears the preview. Native playback remains a browser-scheduled preview rather than a frame-accurate export clock.
+
 ## Preview/export parity
 
 `drawOverlay()` is shared by the visible Canvas and export worker, using identical fonts, cue selection, style values, wrapping and chord positions. Preview video framing and worker CanvasSink both use contain/center-cover at the requested aspect ratio. Output samples are generated at explicit timestamps; recording the screen in real time is not the export mechanism.
@@ -39,7 +45,7 @@ History groups hold a pre-gesture snapshot. Pointer updates remain preview state
 
 Autosave records the revision associated with each completed file write. An older queued completion cannot mark a newer project saved, and the unload guard compares actual revisions rather than trusting a possibly stale status label. Canceling or undoing an edit also advances the revision until the restored state is persisted.
 
-Waveform generation retains up to 50 peaks per source second (30,000 maximum). The edited clip overview samples that data into 160 bars per clip. Source timing paints only the visible scroll window to a viewport-sized Canvas, so zoom does not allocate a many-screen-wide image or thousands of SVG elements.
+Waveform generation retains up to 50 peaks per source second (30,000 maximum). Both timelines paint only their visible scroll window to a viewport-sized Canvas. Edited waveform sampling maps each output pixel into its source range. The clip ruler and projected cue instances are limited to the visible window; zoom never allocates a many-screen-wide image or per-peak SVG elements.
 
 The JSON manifest contains validated editing data and source metadata/fingerprint, not media or serializable permissions. Relinking checks a streaming SHA-256 of the full source. A mismatch asks explicitly before resetting timing and retaining text/style.
 
