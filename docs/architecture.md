@@ -1,0 +1,50 @@
+# Browser-only architecture
+
+The agreed product/phase plan is saved in [roadmap #1](https://github.com/ditrois/youtube-chrod-gitar/issues/1) and its 22 task issues. This document records the implementation choices used in the first PR.
+
+| Concern              | Implementation                                                                                  |
+| -------------------- | ----------------------------------------------------------------------------------------------- |
+| Application          | React, TypeScript, Vite; static SPA                                                             |
+| UI                   | Tailwind CSS, shadcn-style Button with Radix Slot, Lucide icons                                 |
+| State/validation     | Zustand in memory; Zod for versioned project files                                              |
+| Player/editor        | Native video, custom React timeline, shared Canvas overlay renderer                             |
+| Media I/O and codecs | Mediabunny, WebCodecs, OffscreenCanvas, browser worker                                          |
+| Audio                | Web Audio preview gain; chunked sample processing for export                                    |
+| Timing               | Transformers.js + ONNX Runtime Web, quantized Whisper tiny, local word/lyric sequence alignment |
+| Persistence          | JSON project files, OPFS recovery/output files, Web Locks                                       |
+| Asset cache          | Service Worker/Cache Storage; no IndexedDB                                                      |
+| Checks               | Vitest, Playwright, independently decoded exports via FFmpeg/ffprobe                            |
+
+## Source and output timelines
+
+All cue/chord times refer to the original source video. The edit decision list is an ordered array of source ranges. `locate()` maps output time to a specific source segment, including repeated/reordered material. Preview, waveform, audio envelopes, and export consume that same mapping.
+
+Cues are clipped implicitly by the selected source ranges during playback/export. Splitting or deleting a clip never rewrites source timings or media bytes. Jobs receive immutable project snapshots; the app rejects alignment results when the revision changed during processing.
+
+## Preview/export parity
+
+`drawOverlay()` is shared by the visible Canvas and export worker, using identical fonts, cue selection, style values, wrapping and chord positions. Preview video framing and worker CanvasSink both use contain/center-cover at the requested aspect ratio. Output samples are generated at explicit timestamps; recording the screen in real time is not the export mechanism.
+
+Video decode/render/encode and audio processing run concurrently within each source range. Samples are released and writes awaited for backpressure. MP4 uses trailing metadata (`fastStart: false`) to avoid buffering the entire output in memory. The browser never sends media to a rendering service.
+
+## Local files and recovery
+
+The JSON manifest contains validated editing data and source metadata/fingerprint, not media or serializable permissions. Relinking checks a streaming SHA-256 of the full source. A mismatch asks explicitly before resetting timing and retaining text/style.
+
+OPFS recovery keeps current and previous complete manifests. Writes are serialized within a tab, protected by a Web Lock, and checked against the expected raw revision across tabs. A failed/stale save prompts a JSON backup rather than overwriting another tab. User originals and chosen exports are never included in cache deletion.
+
+Export-cache cleanup and rendering coordinate through a shared/exclusive Web Lock. The cancel path aborts encoders/writes and removes incomplete OPFS files where possible. A forced termination may leave scratch files; explicit cache cleanup can remove them. Finalized OPFS files remain until cleanup so their File snapshots stay downloadable.
+
+## Models and network
+
+Only explicit Auto-sync starts the model download. Whisper tiny is pinned to `Xenova/whisper-tiny` revision `5332fcc35e32a33b86612b9a57a89be7906102b1`. WASM compatibility mode uses one thread and needs no COOP/COEP. Experimental WebGPU requires device support.
+
+The loader creates the model, tokenizer, and processor with explicit options, and fixes the remote model URL template to that revision. This avoids unpinned metadata probes in Transformers.js 4.3's convenience pipeline discovery that can fail during offline startup.
+
+Audio is decoded in chunks into a bounded mono 16 kHz inference buffer (maximum approximately 38.4 MB for the enforced ten-minute limit), not full-rate multichannel PCM or decoded video. Model loading itself adds a separate device-dependent memory requirement. The word matching algorithm is bounded to 2,500 supplied and 5,000 recognized words.
+
+Downloads come from the pinned model's Hugging Face static endpoints, dependency-versioned ONNX runtime assets on jsDelivr, and application assets produced by Vite. No remote inference, browser SpeechRecognition service, account service, application database, or analytics endpoint is used.
+
+## Decisions still requiring phase 0 evidence
+
+The browser-only requirement is fixed. Model selection/quantization, timing quality for singing, practical resource limits, the codec fallback matrix, and detailed chord-layout edge cases still need the planned representative benchmarks. Any fallback must stay local. Mediabunny's MPL-2.0 terms and the pinned model/runtime/font/optional-codec licenses must remain part of release review.
