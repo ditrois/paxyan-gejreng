@@ -99,6 +99,29 @@ export function staticRelease(): Plugin {
   return {
     name: 'chordcut-static-release',
     apply: 'build',
+    transformIndexHtml: {
+      order: 'pre',
+      handler() {
+        // Static hosts may ignore _headers. Keep the main document protected
+        // without adding an application server. frame-ancestors is HTTP-only.
+        const documentPolicy = securityHeaders['Content-Security-Policy'].replace(
+          /; frame-ancestors[^;]*/,
+          '',
+        );
+        return [
+          {
+            tag: 'meta',
+            attrs: { 'http-equiv': 'Content-Security-Policy', content: documentPolicy },
+            injectTo: 'head-prepend',
+          },
+          {
+            tag: 'meta',
+            attrs: { name: 'referrer', content: 'no-referrer' },
+            injectTo: 'head-prepend',
+          },
+        ];
+      },
+    },
     configResolved(config) {
       out = resolve(config.root, config.build.outDir);
     },

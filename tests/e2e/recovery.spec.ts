@@ -191,34 +191,34 @@ test('reload marks a local export interrupted and permits fresh export after sou
   await probe(page);
   await open(page);
   await expect(page.getByText('Saved on this device', { exact: true })).toBeVisible();
-  await page.evaluate(() => {
-    (window as unknown as Host).holdKind = 'export';
+  // Reproduce the durable state left by an ungraceful close. This recovery
+  // fixture does not depend on a live worker surviving until navigation.
+  const jobId = await page.evaluate(async () => {
+    const root = await navigator.storage.getDirectory();
+    const project = JSON.parse(
+      await (await (await root.getFileHandle('recovery.json')).getFile()).text(),
+    );
+    const id = crypto.randomUUID();
+    const record = {
+      context: {
+        jobId: id,
+        tabId: sessionStorage.getItem('chordcut-tab'),
+        projectId: project.id,
+        revision: project.revision,
+      },
+      kind: 'export',
+      stage: 'encode',
+      status: 'running',
+      format: 'webm',
+      started: Date.now() - 1000,
+      updated: Date.now(),
+    };
+    const dir = await root.getDirectoryHandle('jobs', { create: true });
+    const writer = await (await dir.getFileHandle(id + '.json', { create: true })).createWritable();
+    await writer.write(JSON.stringify(record));
+    await writer.close();
+    return id;
   });
-  await exportModal(page);
-  await page.getByRole('button', { name: 'Export WEBM', exact: true }).click();
-  await page.waitForFunction(async () => {
-    const worker = (window as unknown as Host).workers
-      .filter((w) => w.request?.kind === 'export')
-      .at(-1);
-    if (!worker?.request) return false;
-    try {
-      const dir = await (await navigator.storage.getDirectory()).getDirectoryHandle('jobs');
-      return (
-        JSON.parse(
-          await (
-            await (await dir.getFileHandle(worker.request.context.jobId + '.json')).getFile()
-          ).text(),
-        ).status === 'running'
-      );
-    } catch {
-      return false;
-    }
-  });
-  const jobId = await page.evaluate(
-    () =>
-      (window as unknown as Host).workers.find((w) => !w.dead && w.request?.kind === 'export')!
-        .request!.context.jobId,
-  );
   await page.evaluate(async (id) => {
     const root = await navigator.storage.getDirectory();
     const writer = await (
