@@ -1,0 +1,193 @@
+import { z } from 'zod';
+import { sha256 } from '@noble/hashes/sha2.js';
+
+const time = z
+  .number()
+  .finite()
+  .min(0)
+  .max(24 * 3600);
+const chordSchema = z.object({
+  id: z.string().max(100),
+  symbol: z.string().max(40),
+  offset: z.number().int().min(0),
+  at: time,
+});
+const cueSchema = z
+  .object({
+    id: z.string().max(100),
+    text: z.string().max(4000),
+    start: time,
+    end: time,
+    chords: z.array(chordSchema).max(200),
+    timing: z.enum(['estimate', 'aligned', 'manual']).default('estimate'),
+    confidence: z.number().min(0).max(1).default(0),
+  })
+  .refine((c) => c.end > c.start, 'Cue end must follow its start')
+  .refine(
+    (c) => c.chords.every((ch) => ch.offset <= Array.from(c.text).length),
+    'Chord anchor is outside the lyric',
+  );
+
+export const projectSchema = z
+  .object({
+    version: z.literal(1),
+    id: z.string().max(100),
+    name: z.string().min(1).max(160),
+    source: z
+      .object({
+        name: z.string().max(500),
+        size: z.number().int().positive(),
+        lastModified: z.number().finite(),
+        fingerprint: z.string().max(100),
+        duration: time,
+        width: z.number().positive().max(16384),
+        height: z.number().positive().max(16384),
+      })
+      .nullable(),
+    lyrics: z.string().max(100_000),
+    cues: z.array(cueSchema).max(1500),
+    clips: z
+      .array(
+        z
+          .object({ id: z.string().max(100), start: time, end: time })
+          .refine((c) => c.end > c.start, 'Clip end must follow its start'),
+      )
+      .max(500),
+    style: z.object({
+      fontSize: z.number().min(16).max(64),
+      textColor: z.string().regex(/^#[0-9a-f]{6}$/i),
+      chordColor: z.string().regex(/^#[0-9a-f]{6}$/i),
+      background: z.number().min(0).max(1),
+      bottom: z.number().min(12).max(180),
+    }),
+    aspect: z.enum(['16:9', '9:16', '1:1']),
+    fit: z.enum(['contain', 'cover']),
+    resolution: z.union([z.literal(720), z.literal(1080)]),
+    audio: z.object({
+      volume: z.number().min(0).max(1),
+      muted: z.boolean(),
+      fadeIn: z.number().min(0).max(10),
+      fadeOut: z.number().min(0).max(10),
+    }),
+  })
+  .superRefine((p, ctx) => {
+    if (p.source && p.clips.some((c) => c.end > p.source!.duration + 0.05))
+      ctx.addIssue({ code: 'custom', message: 'A clip exceeds the source video' });
+    if (p.source && p.cues.some((c) => c.end > p.source!.duration + 0.05))
+      ctx.addIssue({ code: 'custom', message: 'A cue exceeds the source video' });
+    const ids = [
+      ...p.clips.map((c) => c.id),
+      ...p.cues.flatMap((c) => [c.id, ...c.chords.map((ch) => ch.id)]),
+    ];
+    if (new Set(ids).size !== ids.length)
+      ctx.addIssue({ code: 'custom', message: 'Project contains duplicate item IDs' });
+  });
+
+export type Project = z.infer<typeof projectSchema>;
+export type Cue = Project['cues'][number];
+export type Clip = Project['clips'][number];
+export const id = () => crypto.randomUUID();
+export function newProject(): Project {
+  return {
+    version: 1,
+    id: id(),
+    name: 'Untitled session',
+    source: null,
+    lyrics: '',
+    cues: [],
+    clips: [],
+    style: {
+      fontSize: 30,
+      textColor: '#ffffff',
+      chordColor: '#d7f78b',
+      background: 0.65,
+      bottom: 38,
+    },
+    aspect: '16:9',
+    fit: 'contain',
+    resolution: 720,
+    audio: { volume: 1, muted: false, fadeIn: 0, fadeOut: 0 },
+  };
+}
+export const duration = (clips: Clip[]) => clips.reduce((sum, c) => sum + c.end - c.start, 0);
+export function locate(clips: Clip[], outputTime: number) {
+  let cursor = 0;
+  for (let index = 0; index < clips.length; index++) {
+    const clip = clips[index];
+    const length = clip.end - clip.start;
+    if (outputTime < cursor + length || index === clips.length - 1) {
+      return {
+        index,
+        clip,
+        sourceTime: clip.start + Math.max(0, Math.min(length, outputTime - cursor)),
+        outputStart: cursor,
+      };
+    }
+    cursor += length;
+  }
+  return null;
+}
+export function splitAt(clips: Clip[], at: number): Clip[] {
+  const hit = locate(clips, at);
+  if (!hit || hit.sourceTime - hit.clip.start < 0.05 || hit.clip.end - hit.sourceTime < 0.05)
+    return clips;
+  return clips.flatMap((c, i) =>
+    i === hit.index
+      ? [
+          { ...c, end: hit.sourceTime },
+          { id: id(), start: hit.sourceTime, end: c.end },
+        ]
+      : [c],
+  );
+}
+export function dimensions(p: Project) {
+  const ratio = p.aspect === '16:9' ? 16 / 9 : p.aspect === '9:16' ? 9 / 16 : 1;
+  const height = p.aspect === '9:16' ? Math.round((p.resolution * 16) / 9 / 2) * 2 : p.resolution;
+  return { width: Math.round((height * ratio) / 2) * 2, height };
+}
+export function gainAt(p: Project, t: number) {
+  const total = duration(p.clips);
+  return p.audio.muted
+    ? 0
+    : p.audio.volume *
+        Math.min(
+          1,
+          p.audio.fadeIn ? t / p.audio.fadeIn : 1,
+          p.audio.fadeOut ? (total - t) / p.audio.fadeOut : 1,
+        );
+}
+export const formatTime = (t: number) =>
+  `${Math.floor(Math.max(0, t) / 60)
+    .toString()
+    .padStart(2, '0')}:${Math.floor(Math.max(0, t) % 60)
+    .toString()
+    .padStart(2, '0')}`;
+export async function fingerprint(file: File) {
+  // Streaming identity check detects changes anywhere in the source without a full-file RAM copy.
+  const hash = sha256.create();
+  const reader = file.stream().getReader();
+  try {
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      hash.update(value);
+    }
+    return Array.from(hash.digest())
+      .map((x) => x.toString(16).padStart(2, '0'))
+      .join('');
+  } finally {
+    reader.releaseLock();
+  }
+}
+export async function readProject(file: File) {
+  if (file.size > 10_000_000) throw new Error('Project file is too large (maximum 10 MB).');
+  return projectSchema.parse(JSON.parse(await file.text()));
+}
+export function download(blob: Blob, filename: string) {
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = filename;
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(url), 10_000);
+}
