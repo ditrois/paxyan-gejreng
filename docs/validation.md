@@ -18,7 +18,7 @@ This PR is a working preview linked to roadmap #1. It does not close all phase 0
 
 - #3: representative annotated sung English/Indonesian recordings; line/chord accuracy, repeats/silence, model load/runtime/memory, and measured WebGPU/WASM support. A successful spoken example is not sufficient singing evidence.
 - #4 and #17: MP4/H.264/AAC, other browsers/devices, rotated/longer sources, broader VFR cases and frame/audio drift. The clip-timeline follow-up adds one generated VFR export/parity regression; it does not establish the full codec/device matrix. Only codec paths actually supported on the device are offered.
-- #14 and remaining #16 work: free crop positioning, additional shortcuts and the rest of the editor acceptance criteria. Source cue/chord timing and video clip drag/trim/reorder/repeat now have interactive controls and grouped history.
+- Remaining #16 work: additional shortcuts and the rest of the editor acceptance criteria. Source cue/chord timing, clip editing and normalized crop/zoom controls now have interactive controls and grouped history.
 - #6 and #12: broader local project management and recovery/error UX; private browsing, disk exhaustion, migration/eviction and concurrency coverage.
 - #19 and #20: longer stress tests, resource measurements, forced worker/device-loss and quota recovery. The ten-minute/500 MB guards have not been established as a safe operating envelope on all hardware.
 - #21–#23: accessibility review, three representative guitar-creator projects, license/privacy review, selected host/asset strategy, deployment and rollback checks.
@@ -51,3 +51,9 @@ The clip-timeline follow-up uses the same Node 24/Playwright Chrome for Testing 
 - The generated VP9/Opus VFR fixture changes frame cadence (12/24/15 fps), colors and audio frequencies. The test verifies the actual timestamp deltas, trims and reorders via pointer gestures, repeats a range, and checks native seeking at exact cuts and playback across a repeated range.
 - A real offline 5.5-second edited export is independently decoded by FFmpeg. Six sampled positions verify source colors and 220/440/880 Hz audio within 15 Hz. Active lyric/chord foreground masks agree with the native Canvas preview (IoU > 0.7), and positions beyond the lyric end have no stale foreground. Source-time cues and metadata remain byte-for-byte equivalent as JSON values. IndexedDB is disabled and unexpected network requests are rejected by the test.
 - The generated fixture and its FFmpeg provenance are versioned in `tests/fixtures/`; no creator recording or copyrighted song is included. Wider singing/device/resource/accessibility/beta gates remain open. Native playback scheduling is not a frame-accurate export benchmark.
+
+## Crop positioning
+
+Normalized x/y position and 1–3× zoom share one display-space rectangle between native CSS preview and the worker renderer. Project version one gains a defaulted `framing` object, so existing files keep their centered view. Keyboard/sliders group undo by focus, and framing persists after save/reopen/relink without changing source-time cues.
+
+Core geometry/default-validation tests and actual browser exports exercise a landscape source at 720 × 720 and a genuine 90° display-matrix H.264 source at 1080 × 1920. Independent decoded sample colors are compared with native video geometry (mean channel error below 20/255). The rotated source is detected as 360 × 640; silent input remains silent. Broad device/long-input performance remains a separate gate.

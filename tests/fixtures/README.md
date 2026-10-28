@@ -3,6 +3,7 @@
 These files contain generated patterns and tones, not songs, user recordings or downloaded media.
 
 - `source.webm`: the original six-second 640 × 360 VP9/Opus test pattern with a visible timer and sine audio.
+- `source-rotated.mp4`: 1.5 seconds of the same pattern encoded as H.264, without audio, with an actual 90° MP4 display matrix. It exercises oriented 360 × 640 import and 1080 × 1920 framed export.
 - `source-vfr.webm`: three two-second sections: red at 12 fps/220 Hz, lime at 24 fps/440 Hz, and blue at 15 fps/880 Hz. Tests inspect actual frame timestamps, then verify the edited export's colors, audio frequencies, cue masks and duration independently with FFmpeg/ffprobe.
 
 The VFR fixture was generated with:
@@ -22,3 +23,5 @@ ffmpeg -v error \
 ```
 
 Container/audio priming can shift the first encoded timestamp slightly; tests compare source seconds and sample away from color boundaries instead of treating VFR samples as source frame indices. The fixture is a focused regression check, not a browser/device or real-tutorial benchmark.
+
+The rotated fixture uses `ffmpeg -i tests/fixtures/source.webm -t 1.5 -an -c:v libx264 -threads 2 -pix_fmt yuv420p /tmp/unrotated.mp4`, then `ffmpeg -display_rotation 90 -i /tmp/unrotated.mp4 -c copy tests/fixtures/source-rotated.mp4`. Its display matrix is checked with ffprobe; merely naming a file “rotated” is not the test.

@@ -1,4 +1,5 @@
 import { type Project, type Cue } from './project';
+import { frameRect } from './framing';
 type Context = CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D;
 export function drawOverlay(ctx: Context, p: Project, sourceTime: number, w: number, h: number) {
   const cue = p.cues.find((c) => sourceTime >= c.start && sourceTime < c.end);
@@ -86,7 +87,7 @@ export function drawFrame(
 ) {
   ctx.fillStyle = '#080a08';
   ctx.fillRect(0, 0, w, h);
-  const scale = p.fit === 'cover' ? Math.max(w / iw, h / ih) : Math.min(w / iw, h / ih);
-  ctx.drawImage(image, (w - iw * scale) / 2, (h - ih * scale) / 2, iw * scale, ih * scale);
+  const rect = frameRect(iw, ih, w, h, p);
+  ctx.drawImage(image, rect.x, rect.y, rect.width, rect.height);
   drawOverlay(ctx, p, t, w, h);
 }

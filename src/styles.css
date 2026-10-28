@@ -571,6 +571,13 @@ h1 span {
 .video-stage canvas {
   pointer-events: none;
 }
+.video-stage.loaded {
+  background: #080a08;
+}
+.video-stage video {
+  max-width: none;
+  max-height: none;
+}
 .video-stage:fullscreen {
   max-width: none;
   max-height: none;

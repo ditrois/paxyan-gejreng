@@ -37,6 +37,7 @@ import { HistoryInput } from './components/HistoryInput';
 import { TimingTimeline } from './components/TimingTimeline';
 import { ClipTimeline } from './components/ClipTimeline';
 import { lastClipSample, MIN_CLIP, reorderClips, trimClip } from './lib/clips';
+import { previewFrame } from './lib/framing';
 import { clamp, mergeCues, MIN_CUE, outputTimeForSource, splitCue } from './lib/timing';
 import {
   dimensions,
@@ -1353,9 +1354,59 @@ export default function App() {
                       }
                     >
                       <option value="contain">Fit · show the whole frame</option>
-                      <option value="cover">Fill · center crop</option>
+                      <option value="cover">Fill · crop to canvas</option>
                     </select>
                   </label>
+                  {(['x', 'y', 'zoom'] as const).map((axis) => (
+                    <label className="range-field" key={axis}>
+                      {axis === 'x'
+                        ? 'Horizontal position'
+                        : axis === 'y'
+                          ? 'Vertical position'
+                          : 'Zoom'}
+                      <span>
+                        {axis === 'zoom'
+                          ? `${p.framing.zoom.toFixed(2)}×`
+                          : `${Math.round(p.framing[axis] * 100)}%`}
+                      </span>
+                      <HistoryInput
+                        aria-label={
+                          axis === 'x'
+                            ? 'Horizontal position'
+                            : axis === 'y'
+                              ? 'Vertical position'
+                              : 'Crop zoom'
+                        }
+                        type="range"
+                        min={axis === 'zoom' ? 1 : 0}
+                        max={axis === 'zoom' ? 3 : 1}
+                        step={0.01}
+                        value={p.framing[axis]}
+                        onChange={(e) =>
+                          edit((next) => {
+                            next.framing[axis] = +e.target.value;
+                          })
+                        }
+                      />
+                    </label>
+                  ))}
+                  <Button
+                    size="small"
+                    onClick={() =>
+                      edit((next) => {
+                        next.framing = { x: 0.5, y: 0.5, zoom: 1 };
+                      })
+                    }
+                  >
+                    Reset framing
+                  </Button>
+                  <p className="muted small">
+                    {size.width} × {size.height} output ·{' '}
+                    {p.source
+                      ? `${p.source.width} × ${p.source.height} source`
+                      : 'Relink a video to preview framing'}
+                    . Zoom can reduce source detail.
+                  </p>
                 </Section>
                 <Section
                   title="Selected clip"
@@ -1577,7 +1628,7 @@ export default function App() {
                       src={url}
                       playsInline
                       preload="metadata"
-                      style={{ objectFit: p.fit }}
+                      style={previewFrame(p, size.width, size.height)}
                       onLoadedMetadata={() => seek(timeRef.current)}
                       onPlay={() => setPlaying(true)}
                       onPause={() => setPlaying(false)}

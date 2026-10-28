@@ -63,6 +63,13 @@ export const projectSchema = z
     }),
     aspect: z.enum(['16:9', '9:16', '1:1']),
     fit: z.enum(['contain', 'cover']),
+    framing: z
+      .object({
+        x: z.number().min(0).max(1),
+        y: z.number().min(0).max(1),
+        zoom: z.number().min(1).max(3),
+      })
+      .default({ x: 0.5, y: 0.5, zoom: 1 }),
     resolution: z.union([z.literal(720), z.literal(1080)]),
     audio: z.object({
       volume: z.number().min(0).max(1),
@@ -108,6 +115,7 @@ export function newProject(): Project {
     },
     aspect: '16:9',
     fit: 'contain',
+    framing: { x: 0.5, y: 0.5, zoom: 1 },
     resolution: 720,
     audio: { volume: 1, muted: false, fadeIn: 0, fadeOut: 0 },
   };
