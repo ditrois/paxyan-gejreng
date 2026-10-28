@@ -25,6 +25,8 @@ node scripts/smoke-inference.mjs /absolute/rights-cleared-video.webm /absolute/l
 
 The inference smoke requires supplied text that the example can actually match; it refuses to record success when cues remain unmatched. These scripts never upload media/text. They generate local reports and independent media checks; they do not establish singing accuracy or physical-device support.
 
+For actual annotated boundary accuracy, pass the optional reference JSON to the inference smoke or score a saved automatic draft/corrected pair with `npm run benchmark:timing`. The [timing benchmark guide](timing-benchmark.md) defines independent annotation, complete-cue scoring, unmatched penalties and human correction-effort recording. Partial matches are measured when a reference is supplied; no corpus pass is inferred from one case.
+
 ## Build and publish
 
 1. Complete checks on the exact GitHub head, merge normally with an expected head SHA, and verify the merge tree is identical. Preserve the Site ID; never create a replacement Site to retry deployment.

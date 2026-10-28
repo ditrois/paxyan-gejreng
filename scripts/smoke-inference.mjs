@@ -4,13 +4,16 @@ import { createHash } from 'node:crypto';
 import { mkdtemp, readFile, writeFile } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
+import { referenceSchema, scoreTiming } from './timing-score.ts';
 
 // Explicit optional local inference check. Supply rights-cleared media and lyrics.
 // No media/text/project is sent to a service. Model downloads are public GETs.
-const [media, lyricsFile] = process.argv.slice(2);
+const [media, lyricsFile, referenceFile] = process.argv.slice(2);
 if (!media || !lyricsFile)
-  throw new Error('Usage: node scripts/smoke-inference.mjs MEDIA LYRICS.txt');
+  throw new Error('Usage: node scripts/smoke-inference.mjs MEDIA LYRICS.txt [REFERENCE.json]');
 const lyrics = await readFile(lyricsFile, 'utf8');
+const referenceBytes = referenceFile ? await readFile(referenceFile) : null;
+const reference = referenceFile ? referenceSchema.parse(JSON.parse(referenceBytes)) : null;
 const work = await mkdtemp(path.join(os.tmpdir(), 'chordcut-inference-'));
 const preview = spawn('npm', ['run', 'preview', '--', '--port', '4175'], {
   stdio: 'ignore',
@@ -109,7 +112,7 @@ try {
     if (
       project.lyrics !== lyrics ||
       !project.cues.length ||
-      !project.cues.every((c) => c.timing === 'aligned')
+      (!reference && !project.cues.every((c) => c.timing === 'aligned'))
     )
       throw new Error(
         'Supplied example needs manual review; inspect timing before recording success.',
@@ -121,6 +124,7 @@ try {
       lines: project.cues.length,
       externalRequests: externalRequests - requestsBefore,
       peakProcessRssMiB: peak / 1024 ** 2,
+      ...(reference ? { timing: scoreTiming(reference, project) } : {}),
     });
   }
   if (nonGet || rounds[1].externalRequests)
@@ -165,7 +169,10 @@ try {
     runtimeDigest: build.runtime.digest,
     runtimeModuleDigest: build.runtime.module.digest,
     capabilities,
-    kind: 'local-inference-functional-smoke',
+    kind: reference ? 'annotated-local-inference-benchmark' : 'local-inference-functional-smoke',
+    ...(referenceBytes
+      ? { referenceSha256: createHash('sha256').update(referenceBytes).digest('hex') }
+      : {}),
     model: 'Xenova/whisper-tiny',
     revision: '5332fcc35e32a33b86612b9a57a89be7906102b1',
     dtype: 'q8',
@@ -180,8 +187,9 @@ try {
     staticDownloadHosts: [...hosts].sort(),
     memoryMethod:
       'sum of browser process-tree RSS at 250 ms, may double-count shared pages; excludes GPU memory',
-    limitations:
-      'Functional supplied spoken-example check; not a singing boundary-accuracy, physical GPU or creator-pilot benchmark.',
+    limitations: reference
+      ? 'One human-annotated case on this browser/device; not corpus acceptance or creator feedback. Unmatched boundaries count against the candidate target. Source project snapshots stay in this local report directory.'
+      : 'Functional supplied spoken-example check; not a singing boundary-accuracy, physical GPU or creator-pilot benchmark.',
   };
   await writeFile(path.join(work, 'report.json'), JSON.stringify(report, null, 2));
   process.stdout.write(
