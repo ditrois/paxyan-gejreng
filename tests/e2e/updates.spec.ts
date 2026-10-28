@@ -4,7 +4,6 @@ import { cp, mkdtemp, readFile, rm } from 'node:fs/promises';
 import path from 'node:path';
 import os from 'node:os';
 import { build } from 'vite';
-import { securityHeaders } from '../../scripts/static-assets.ts';
 
 test('waiting shell updates and rollback preserve edits and recover the saved project', async ({
   page,
@@ -29,9 +28,11 @@ test('waiting shell updates and rollback preserve edits and recover the saved pr
   const next = JSON.parse(await readFile(path.join(nextDist, 'asset-manifest.json'), 'utf8'));
   expect(previous.version).not.toBe(next.version);
   let directory = previousDist;
+  let probeReferrer: string | undefined | null = null;
   const server = createServer(async (request, response) => {
     try {
       const url = new URL(request.url ?? '/', 'http://localhost');
+      if (url.searchParams.has('policy-probe')) probeReferrer = request.headers.referer;
       const file = path.resolve(
         directory,
         '.' + (url.pathname === '/' ? '/index.html' : decodeURIComponent(url.pathname)),
@@ -52,7 +53,6 @@ test('waiting shell updates and rollback preserve edits and recover the saved pr
         '.txt': 'text/plain',
       };
       response.writeHead(200, {
-        ...securityHeaders,
         'Content-Type': mime[path.extname(file)] ?? 'application/octet-stream',
         'Cache-Control': 'no-store',
       });
@@ -112,6 +112,19 @@ test('waiting shell updates and rollback preserve edits and recover the saved pr
   try {
     await current.goto(origin);
     await warm();
+    await expect(current.locator('meta[http-equiv="Content-Security-Policy"]')).toHaveCount(1);
+    await current.evaluate(() => {
+      const script = document.createElement('script');
+      script.textContent = 'window.inlinePolicyProbe = true';
+      document.head.append(script);
+    });
+    expect(
+      await current.evaluate(
+        () => (window as Window & { inlinePolicyProbe?: boolean }).inlinePolicyProbe,
+      ),
+    ).toBeUndefined();
+    await current.evaluate(() => fetch('/favicon.svg?policy-probe=1'));
+    expect(probeReferrer).toBeUndefined();
     await current
       .getByTestId('video-input')
       .setInputFiles(path.resolve('tests/fixtures/source.webm'));

@@ -36,7 +36,7 @@ The inference smoke requires supplied text that the example can actually match; 
 
 All individual assets are below 25 MiB. The 26.9 MB ONNX binary is split into two raw same-origin files, reassembled and SHA-256 verified before use. Its small module is also same-origin and verified. Cache Storage downloads them only for Auto-sync. The build fails on oversized assets or unreplaced service-worker templates. The pinned SDK's unused default runtime URL remains valid, but the application supplies verified local runtime bytes/module explicitly.
 
-`public/_headers` contains MIME/security/cache policy. Apply equivalent headers if moving to another static host; production preview reads the same security values. Serve HTML/worker/manifest with revalidation, hashed assets/runtime with immutable caching, and JavaScript with a valid module MIME type. Runtime `.bin` files are fetched as bytes; the verified module becomes a local JavaScript Blob. Single-thread WASM does not require cross-origin isolation.
+`public/_headers` contains MIME/security/cache policy. The native static host ignores it, so the build also adds the effective main-document CSP/no-referrer metadata. HTTP-only headers need a header-configurable host; they are not claimed on the native deployment. Apply equivalent headers if moving to another static host; production preview reads the same security values. Serve HTML/worker/manifest with revalidation, hashed assets/runtime with immutable caching, and JavaScript with a valid module MIME type. Runtime `.bin` files are fetched as bytes; the verified module becomes a local JavaScript Blob. Single-thread WASM does not require cross-origin isolation.
 
 ## Offline updates and rollback
 
