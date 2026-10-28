@@ -70,7 +70,10 @@ async function inspect(file: File) {
       throw new Error(
         'This preview needs decodable mono/stereo audio. Convert the audio track locally before importing.',
       );
-    const peaks = new Array<number>(160).fill(0);
+    // Keep 20 ms detail for timing zoom, bounded to 30k values at the input duration limit.
+    const peaks = new Array<number>(Math.min(30_000, Math.max(160, Math.ceil(seconds * 50)))).fill(
+      0,
+    );
     if (audio) {
       const sink = new AudioSampleSink(audio);
       for await (const sample of sink.samples()) {

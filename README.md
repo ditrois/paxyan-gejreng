@@ -4,7 +4,7 @@ A guitar lyric/chord video editor that runs on your device. Open an original or 
 
 **No backend, accounts, database (including IndexedDB), user-media uploads, remote inference, or automatic telemetry.** The website downloads application/model assets. Video, audio, lyrics, projects, analysis, and rendering stay in your browser.
 
-This is the first working preview of the [MVP roadmap](https://github.com/ditrois/youtube-chrod-gitar/issues/1), not a completed beta. Singing accuracy, the broad device matrix, and the remaining phase exit gates are still open.
+This is a working preview of the [MVP roadmap](https://github.com/ditrois/youtube-chrod-gitar/issues/1), not a completed beta. Singing accuracy, the broad device matrix, and the remaining phase exit gates are still open.
 
 ![Chordcut editor preview](docs/images/editor.png)
 
@@ -36,6 +36,24 @@ npm run preview
 6. Export using a locally supported format. MP4 requires H.264/AAC; WebM uses VP9/Opus. A format is disabled when the required encoders are missing. Audio is retained, including a silent track when muted.
 
 Space plays/pauses; arrows seek by a second; Shift+arrows seek by a frame; Ctrl/Cmd+Z and Ctrl/Cmd+Shift+Z undo/redo. Shortcuts are guarded while typing.
+
+## Correct timing on the waveform
+
+Switch from **Edited clips** to **Lyrics & chord timing**. This view plays the original source, including sections removed from the assembled video. Source timing changes apply to every occurrence of that material in edited/repeated clips; export still uses the assembled edit list.
+
+- Zoom the waveform up to 64× and scroll horizontally. The waveform retains 20 ms peak detail, capped at 30,000 values; only the visible window is painted.
+- Drag a lyric block to move the line and its chord timestamps together. Drag either edge to resize the lyric interval without moving independent chord events.
+- Drag chord markers on their own lane. Focus a block/edge/chord and use arrows to adjust by one output frame, or Shift+arrows for 0.1 seconds.
+- Press Escape during a pointer drag to restore the pre-drag state. A whole drag is one undo step.
+- Select a line, play the source, and press **T** or **Tap next line** to mark its start and advance to the next line. The preceding line closes at the new start.
+- Split a selected line at the source playhead, near the nearest word boundary, or merge it with the following line. Review chord word anchors after a split. **S** splits the selected line in source timing, or the video clip in edited preview.
+- Use **Shift all** to apply one global timing offset. The applied offset is clamped uniformly to keep all events inside the source, and the actual shift is reported.
+
+Overlapping lines and chord events outside their parent lyric interval are highlighted for review. The first matching lyric line is shown when intervals overlap; an attached chord is visible while its parent line is active. Use a chord-only line such as `[Am]` for instrumental sections. Numeric controls remain available for precise corrections.
+
+Continuous text/slider edits are grouped into one undo step per field-focus session. Paused typing still autosaves. Transient pointer changes are saved after release so Escape can cancel them safely. Reload and JSON backups retain committed cue/chord times.
+
+![Source timing workspace](docs/images/timing.png)
 
 ## Local persistence and processing
 
@@ -73,7 +91,7 @@ See [architecture](docs/architecture.md) and [validation/remaining work](docs/va
 ## Current preview limits
 
 - One video source; initial guardrails are 10 minutes, 500 MB, mono/stereo audio, and up to 4K source pixels. These are protective upper bounds, not validated promises for every device. Start with short 720p projects.
-- 720p/1080p output with contain or center crop. Free crop positioning, draggable/zoomable timeline tools, richer project management, and the remaining roadmap acceptance criteria are follow-up work.
+- 720p/1080p output with contain or center crop. Source cue/chord dragging and zoom are available. Free crop positioning, video-clip drag/trim handles, richer project management, and the remaining roadmap acceptance criteria are follow-up work.
 - The supported codec path is checked at runtime. Tested WebM output is documented; broad H.264/AAC/HEVC/VFR/rotation/device coverage remains open.
 - Local inference is a draft timing aid. Singing accuracy and the WebGPU/device performance matrix are not established by the synthetic-video export tests.
 - Static hosting must serve the generated JS/WASM with correct MIME/CORS and adequate asset limits. The current ONNX WASM asset is about 26.9 MB; hosts with a 25 MiB per-file cap need a separate compatible asset-hosting strategy. No deployment is made by this PR.

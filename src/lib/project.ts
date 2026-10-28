@@ -75,6 +75,8 @@ export const projectSchema = z
       ctx.addIssue({ code: 'custom', message: 'A clip exceeds the source video' });
     if (p.source && p.cues.some((c) => c.end > p.source!.duration + 0.05))
       ctx.addIssue({ code: 'custom', message: 'A cue exceeds the source video' });
+    if (p.source && p.cues.some((c) => c.chords.some((ch) => ch.at > p.source!.duration)))
+      ctx.addIssue({ code: 'custom', message: 'A chord exceeds the source video' });
     const ids = [
       ...p.clips.map((c) => c.id),
       ...p.cues.flatMap((c) => [c.id, ...c.chords.map((ch) => ch.id)]),
