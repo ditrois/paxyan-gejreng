@@ -39,7 +39,7 @@ Space plays/pauses; arrows seek by a second; Shift+arrows seek by a frame; Ctrl/
 
 ## Edit video clips
 
-In **Edited clips**, select a clip to preview its start and open its Video controls.
+In **Edited clips**, select a clip to preview its start and open its Video controls. The Canvas section offers fit/fill, horizontal/vertical position and 1–3× zoom. Reset framing restores the centered source. These controls apply to the whole output, preserve timing, and are saved in project JSON; older version-one files default to centered 1× framing.
 
 - Drag a clip body to reorder it. The drop marker shows the insertion point; release to apply. The timeline scrolls at either edge during a drag.
 - Drag the left/right trim handles to remove or reveal source footage. Trims ripple: following clips move to close the gap. The scale stays fixed during the gesture, and handles snap to the 30 fps output grid with a minimum one-frame interval. Numeric source fields retain subframe seconds.
@@ -106,7 +106,7 @@ See [architecture](docs/architecture.md) and [validation/remaining work](docs/va
 ## Current preview limits
 
 - One video source; initial guardrails are 10 minutes, 500 MB, mono/stereo audio, and up to 4K source pixels. These are protective upper bounds, not validated promises for every device. Start with short 720p projects.
-- 720p/1080p output with contain or center crop. Clip and source cue/chord dragging, trimming and zoom are available. Free crop positioning, richer project management, and the remaining roadmap acceptance criteria are follow-up work.
+- 720p/1080p output with fit/fill, free crop positioning and zoom. Clip and source cue/chord dragging, trimming and zoom are available. Richer project management and the remaining roadmap acceptance criteria are follow-up work.
 - The supported codec path is checked at runtime. Tested WebM output is documented; broad H.264/AAC/HEVC/VFR/rotation/device coverage remains open.
 - Local inference is a draft timing aid. Singing accuracy and the WebGPU/device performance matrix are not established by the synthetic-video export tests.
 - Static hosting must serve the generated JS/WASM with correct MIME/CORS and adequate asset limits. The current ONNX WASM asset is about 26.9 MB; hosts with a 25 MiB per-file cap need a separate compatible asset-hosting strategy. No deployment is made by this PR.

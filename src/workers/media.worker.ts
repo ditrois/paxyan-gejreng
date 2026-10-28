@@ -16,7 +16,7 @@ import {
   canEncodeVideo,
 } from 'mediabunny';
 import { dimensions, duration, gainAt, projectSchema } from '../lib/project';
-import { drawOverlay } from '../lib/draw';
+import { drawFrame, drawOverlay } from '../lib/draw';
 import { clipFrames, clipSegments, OUTPUT_FPS } from '../lib/clips';
 import type { WorkerRequest, WorkerResult } from '../lib/media';
 
@@ -166,7 +166,7 @@ async function render(data: Extract<WorkerRequest, { kind: 'export' }>) {
     if (audioSource) output.addAudioTrack(audioSource);
     await output.start();
     check();
-    const sink = new CanvasSink(vtrack, { width, height, fit: p.fit, poolSize: 2 });
+    const sink = new CanvasSink(vtrack, { poolSize: 2 });
     const total = duration(p.clips);
     for (const segment of clipSegments(p.clips)) {
       const { clip, outputStart: clipBase } = segment;
@@ -183,8 +183,18 @@ async function render(data: Extract<WorkerRequest, { kind: 'export' }>) {
           const frame = frames.next().value!;
           ctx.fillStyle = '#080a08';
           ctx.fillRect(0, 0, width, height);
-          if (wrapped) ctx.drawImage(wrapped.canvas, 0, 0, width, height);
-          drawOverlay(ctx, p, frame.sourceTime, width, height);
+          if (wrapped)
+            drawFrame(
+              ctx,
+              wrapped.canvas,
+              p,
+              frame.sourceTime,
+              wrapped.canvas.width,
+              wrapped.canvas.height,
+              width,
+              height,
+            );
+          else drawOverlay(ctx, p, frame.sourceTime, width, height);
           await source.add(frame.outputTime, frame.duration);
           if (++count % 15 === 0)
             progress('Rendering on your device', Math.min(0.98, frame.outputTime / total));

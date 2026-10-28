@@ -29,7 +29,7 @@ Export samples each segment at 30 fps from its exact start, shortens its last sa
 
 ## Preview/export parity
 
-`drawOverlay()` is shared by the visible Canvas and export worker, using identical fonts, cue selection, style values, wrapping and chord positions. Preview video framing and worker CanvasSink both use contain/center-cover at the requested aspect ratio. Output samples are generated at explicit timestamps; recording the screen in real time is not the export mechanism.
+`drawOverlay()` is shared by the visible Canvas and export worker, using identical fonts, cue selection, style values, wrapping and chord positions. `frameRect()` defines fit/fill, normalized horizontal/vertical positioning and zoom in oriented display space. CSS native-video geometry and worker `drawFrame()` use the same rectangle. CanvasSink decodes a bounded pool of source-sized, orientation-corrected canvases before the output transform. Output samples are generated at explicit timestamps; recording the screen in real time is not the export mechanism.
 
 Video decode/render/encode and audio processing run concurrently within each source range. Samples are released and writes awaited for backpressure. MP4 uses trailing metadata (`fastStart: false`) to avoid buffering the entire output in memory. The browser never sends media to a rendering service.
 
