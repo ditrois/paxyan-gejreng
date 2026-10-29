@@ -147,7 +147,8 @@ export function staticRelease(): Plugin {
             !['/sw.js', '/_headers', '/asset-manifest.json'].includes(name),
         )
         .sort();
-      const hash = createHash('sha256');
+      const swTemplate = readFileSync(resolve('public/sw.js'), 'utf8');
+      const hash = createHash('sha256').update(swTemplate);
       for (const name of shell) hash.update(name).update(readFileSync(resolve(out, name.slice(1))));
       const version = hash.digest('hex').slice(0, 16);
       writeFileSync(
@@ -168,7 +169,7 @@ export function staticRelease(): Plugin {
           2,
         ),
       );
-      const sw = readFileSync(resolve('public/sw.js'), 'utf8')
+      const sw = swTemplate
         .replace(/['"]__BUILD_VERSION__['"]/, JSON.stringify(version))
         .replace(/['"]__PRECACHE_URLS__['"]/, JSON.stringify(shell));
       if (sw.includes('__BUILD_VERSION__') || sw.includes('__PRECACHE_URLS__'))

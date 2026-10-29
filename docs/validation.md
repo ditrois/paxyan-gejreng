@@ -128,3 +128,11 @@ The import review now displays its original source snapshot directly in a monosp
 Verification on 2026-10-29: clean local CI passed install, lint, strict build, **46 core and 34 browser tests**. The new core case preserves raw CRLF/whitespace alongside extracted cue data. The browser regression compares exact text through review/back/apply, JSON download, recovery and project reopening, including long rows, blank lines, tabs, mobile horizontal scrolling and a WCAG 2/2.1 A/AA scan of the review dialog. Existing cue-anchor, preview/export, privacy, update and recovery checks pass.
 
 The user's complete 72-row example was additionally checked locally: review/applied text/JSON/offline recovery/reopened review match exactly; desktop and 390 px visual checks preserve the chord-above-line presentation with no page overflow. IndexedDB was disabled and there were zero external/non-GET requests. The supplied song text and resulting project/screenshots stay outside Git and deployment archives. This verifies formatting, not singing synchronization without the original recording.
+
+## Redirected cached-page navigation
+
+Public-host verification found that `/index.html` is redirected to `/`. The cached HTML therefore has `redirected: true`; returning it directly for navigation produces Chromium `net::ERR_FAILED`, including offline reloads. The headerless two-build test server now reproduces that canonical redirect: it failed with `ERR_FAILED` before the fix. The service worker reconstructs redirected cached navigation responses with the same body, status and headers, preserving the page and its policy while removing the redirect flag. Its source template also participates in the shell version hash.
+
+The focused real update/rollback test passes with online reload, waiting-update draft preservation, offline reopening, project recovery and rollback under the canonical redirect. Full release counts and public-host verification are recorded on issue #23. This changes only cached-page delivery; user text/media remain on-device and the original chord-sheet presentation is retained.
+
+The final clean install/lint/strict build, **46 core and all 34 browser tests passed** after this navigation repair. The waiting-update policy, original-format import and saved project contracts remain covered.

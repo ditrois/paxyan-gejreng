@@ -32,6 +32,12 @@ test('waiting shell updates and rollback preserve edits and recover the saved pr
   const server = createServer(async (request, response) => {
     try {
       const url = new URL(request.url ?? '/', 'http://localhost');
+      // Native static hosting canonicalizes /index.html to /. Cache.addAll
+      // follows that redirect; navigation responses must not retain its flag.
+      if (url.pathname === '/index.html') {
+        response.writeHead(301, { Location: '/', 'Cache-Control': 'no-store' }).end();
+        return;
+      }
       if (url.searchParams.has('policy-probe')) probeReferrer = request.headers.referer;
       const file = path.resolve(
         directory,
@@ -105,6 +111,11 @@ test('waiting shell updates and rollback preserve edits and recover the saved pr
     await context.setOffline(true);
     await current.goto(origin);
     await warm();
+    const redirected = await current.evaluate(async () => {
+      const name = (await caches.keys()).find((n) => n.startsWith('chordcut-shell-'))!;
+      return (await (await caches.open(name)).match('/index.html'))!.redirected;
+    });
+    expect(redirected).toBe(true);
     await expect(current.getByLabel('Lyrics with chords')).toHaveValue(
       '[G]Saved across shell updates',
     );
@@ -112,6 +123,8 @@ test('waiting shell updates and rollback preserve edits and recover the saved pr
   try {
     await current.goto(origin);
     await warm();
+    await current.reload();
+    await expect(current.locator('.app-shell')).toHaveAttribute('aria-busy', 'false');
     await expect(current.locator('meta[http-equiv="Content-Security-Policy"]')).toHaveCount(1);
     await current.evaluate(() => {
       const script = document.createElement('script');
