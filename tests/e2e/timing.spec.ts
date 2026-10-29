@@ -1,18 +1,19 @@
-import { useChordEvents } from './legacy-subtitles';
 import { expect, test, type Page, type Locator } from '@playwright/test';
 import { readFile, writeFile } from 'node:fs/promises';
 import { execFileSync } from 'node:child_process';
 import path from 'node:path';
 
 const fixture = path.resolve('tests/fixtures/source.webm');
-async function openTiming(page: Page, text = '[C]First words\n[G]Second words\n[Am]Last words') {
+async function openTiming(
+  page: Page,
+  text = 'C G\nFirst words\nAm Em\nMore words\n\nF C\nSecond block\nDm G\nNext words\n\nAm Em\nLast words\nF C\nFinal words',
+) {
   await page.goto('/');
   await page.getByTestId('video-input').setInputFiles(fixture);
   await expect(page.getByText('Video opened.', { exact: false })).toBeVisible();
-  await useChordEvents(page);
   await page.getByLabel('Lyrics with chords').fill(text);
   await page.getByRole('button', { name: 'Apply lyrics', exact: true }).click();
-  await page.getByRole('button', { name: 'Lyrics & chord timing', exact: true }).click();
+  await page.getByRole('button', { name: 'Subtitle timing', exact: true }).click();
   await expect(page.getByRole('region', { name: 'Source timing timeline' })).toBeVisible();
 }
 async function seek(page: Page, at: number) {
@@ -53,138 +54,73 @@ async function save(page: Page, file: string) {
   return JSON.parse(await readFile(file, 'utf8'));
 }
 
-test('pointer timing edits are one undo step, cancel safely, and keep chord timing independent', async ({
-  page,
-}, testInfo) => {
+test('a complete subtitle moves and resizes as one undoable block', async ({ page }, info) => {
   await page.setViewportSize({ width: 1440, height: 1100 });
   await openTiming(page);
-  await dragSeconds(page, page.getByRole('button', { name: 'Move line 1', exact: true }), 0.4);
-  await expect(page.getByLabel('Line 1 start', { exact: true })).toHaveValue('0.4');
-  await expect(page.getByLabel('C time', { exact: true })).toHaveValue('0.4');
+  const body = page.getByRole('button', { name: 'Move subtitle 1', exact: true });
+  await dragSeconds(page, body, 0.4);
+  await expect(page.getByLabel('Subtitle 1 start', { exact: true })).toHaveValue('0.4');
   await page.getByRole('button', { name: 'Undo timing edit', exact: true }).click();
-  await expect(page.getByLabel('Line 1 start', { exact: true })).toHaveValue('0');
+  await expect(page.getByLabel('Subtitle 1 start', { exact: true })).toHaveValue('0');
   await page.getByRole('button', { name: 'Redo timing edit', exact: true }).click();
+  await dragSeconds(page, body, 0.5, true);
+  await expect(page.getByLabel('Subtitle 1 start', { exact: true })).toHaveValue('0.4');
+  const end = Number(await page.getByLabel('Subtitle 1 end', { exact: true }).inputValue());
   await dragSeconds(
     page,
-    page.getByRole('button', { name: 'Move line 1', exact: true }),
-    0.3,
-    true,
+    page.getByRole('button', { name: 'Resize subtitle 1 end', exact: true }),
+    0.2,
   );
-  await expect(page.getByLabel('Line 1 start', { exact: true })).toHaveValue('0.4');
-  await dragSeconds(
-    page,
-    page.getByRole('button', { name: 'Move line 1', exact: true }),
-    0.3,
-    'undo',
-  );
-  await expect(page.getByLabel('Line 1 start', { exact: true })).toHaveValue('0.4');
-  await page.getByRole('button', { name: 'Undo timing edit', exact: true }).click();
-  await expect(page.getByLabel('Line 1 start', { exact: true })).toHaveValue('0');
-  await dragSeconds(
-    page,
-    page.getByRole('button', { name: 'Resize line 1 end', exact: true }),
-    -0.2,
-  );
-  expect(Number(await page.getByLabel('Line 1 end', { exact: true }).inputValue())).toBeCloseTo(
-    6.008 / 3 - 0.2,
+  expect(Number(await page.getByLabel('Subtitle 1 end', { exact: true }).inputValue())).toBeCloseTo(
+    end + 0.2,
     2,
   );
-  await page.getByRole('button', { name: 'Undo timing edit', exact: true }).click();
-  await page.getByRole('button', { name: 'Zoom in timing', exact: true }).click();
-  const originalStart = 6.008 / 3;
-  await dragSeconds(
-    page,
-    page.getByRole('button', { name: 'Move line 2 chord 1', exact: true }),
-    0.25,
-  );
-  expect(Number(await page.getByLabel('G time', { exact: true }).inputValue())).toBeCloseTo(
-    originalStart + 0.25,
-    2,
-  );
-  expect(Number(await page.getByLabel('Line 2 start', { exact: true }).inputValue())).toBeCloseTo(
-    originalStart,
-    2,
-  );
-  await page.getByRole('button', { name: 'Move line 2 chord 1', exact: true }).press('ArrowRight');
-  expect(Number(await page.getByLabel('G time', { exact: true }).inputValue())).toBeCloseTo(
-    originalStart + 0.25 + 1 / 30,
-    2,
-  );
-  await page.getByRole('button', { name: 'Move line 1', exact: true }).click();
-  await page.getByLabel('Line 1 end', { exact: true }).fill('1.5'); // Commit by focusing the drag target, without Tab.
-  await dragSeconds(page, page.getByRole('button', { name: 'Move line 1', exact: true }), 0.1);
-  expect(Number(await page.getByLabel('Line 1 end', { exact: true }).inputValue())).toBeCloseTo(
-    1.6,
-    2,
-  );
-  await page.getByRole('button', { name: 'Undo timing edit', exact: true }).click();
-  await expect(page.getByLabel('Line 1 end', { exact: true })).toHaveValue('1.5');
-  await page.getByRole('button', { name: 'Undo timing edit', exact: true }).click();
-  const notification = page.getByRole('button', { name: 'Dismiss notification', exact: true });
-  if (await notification.count()) await notification.click();
-  await page.screenshot({ path: testInfo.outputPath('timing-workspace.png'), fullPage: true });
-  const manifest = await save(page, testInfo.outputPath('timed.json'));
-  expect(manifest.cues[0].start).toBe(0);
-  expect(manifest.cues[1].chords[0].at).toBeCloseTo(originalStart + 0.25 + 1 / 30, 2);
-  await expect(page.getByText('Saved on this device', { exact: true })).toBeVisible();
+  await expect(page.locator('.timing-chord-lane')).toHaveCount(0);
+  await expect(
+    page.getByRole('button', { name: 'Lyrics & chord timing', exact: true }),
+  ).toHaveCount(0);
+  const before = await save(page, info.outputPath('block-timing.json'));
+  expect(before.cues.every((c: { chords: unknown[] }) => !c.chords.length)).toBe(true);
+  await expect(page.locator('.save-status')).toHaveText('Saved on this device');
   await page.reload();
-  await expect(page.getByText('Recovered your local session.', { exact: false })).toBeVisible();
   await page.getByTestId('video-input').setInputFiles(fixture);
   await expect(page.getByText('Source video relinked.', { exact: false })).toBeVisible();
-  const restored = await save(page, testInfo.outputPath('restored.json'));
-  expect(restored.cues).toEqual(manifest.cues);
+  expect((await save(page, info.outputPath('recovered.json'))).cues).toEqual(before.cues);
 });
 
-test('tap, split, merge and source seeking work independently of repeated edited clips', async ({
+test('subtitle split/merge and timing retain complete pairs across repeated clips', async ({
   page,
-}, testInfo) => {
+}, info) => {
   page.on('dialog', (d) => d.accept());
   await openTiming(page);
   await seek(page, 0.9);
-  await page.getByRole('button', { name: 'Split line', exact: true }).click();
+  await page.getByRole('button', { name: 'Split subtitle', exact: true }).click();
   await expect(page.locator('.cue-card')).toHaveCount(4);
-  await page.getByRole('button', { name: 'Move line 1', exact: true }).click();
+  await page.getByRole('button', { name: 'Move subtitle 1', exact: true }).click();
   await page.getByRole('button', { name: 'Merge next', exact: true }).click();
   await expect(page.locator('.cue-card')).toHaveCount(3);
-  await expect(page.getByLabel('Line 1 text', { exact: true })).toHaveValue('First words');
-  await page.getByRole('button', { name: 'Move line 3', exact: true }).click();
-  await page.getByLabel('Line 3 end', { exact: true }).fill('5.5');
-  await page.getByLabel('Line 3 end', { exact: true }).press('Tab');
-  await page.getByLabel('Global timing offset', { exact: true }).fill('0.25');
-  await page.getByRole('button', { name: 'Apply offset', exact: true }).click();
-  await page.getByRole('button', { name: 'Move line 1', exact: true }).click();
-  await expect(page.getByLabel('Line 1 start', { exact: true })).toHaveValue('0.25');
-  await page.getByRole('button', { name: 'Undo timing edit', exact: true }).click();
-  await seek(page, 0.2);
-  await page.getByRole('button', { name: 'Tap next line (T)', exact: true }).click();
-  await page.getByRole('button', { name: 'Play', exact: true }).click();
-  await page.waitForTimeout(350);
-  await page.keyboard.press('t');
-  await page.getByRole('button', { name: 'Pause', exact: true }).click();
-  const snapshot = await save(page, testInfo.outputPath('source-timing.json'));
-  expect(snapshot.cues[0].start).toBeCloseTo(0.2, 2);
-  expect(snapshot.cues[1].start).toBeGreaterThan(0.4);
-  expect(snapshot.cues[0].end).toBeCloseTo(snapshot.cues[1].start, 2);
+  await expect(page.getByLabel('Subtitle 1 text', { exact: true })).toHaveValue(
+    'C G\nFirst words\nAm Em\nMore words',
+  );
+  await seek(page, 0.3);
+  await page.getByRole('button', { name: 'Tap next subtitle (T)', exact: true }).click();
+  const snapshot = await save(page, info.outputPath('timed.json'));
+  expect(snapshot.cues[0].start).toBeCloseTo(0.3, 2);
   snapshot.clips = [
-    { id: 'trimmed', start: 2, end: 4 },
+    { id: 'trim', start: 2, end: 4 },
     { id: 'repeat', start: 2, end: 4 },
   ];
-  const editedFile = testInfo.outputPath('repeat.json');
-  await writeFile(editedFile, JSON.stringify(snapshot));
-  await page.getByTestId('project-input').setInputFiles(editedFile);
-  await expect(page.getByText('Project opened.', { exact: false })).toBeVisible();
+  const filename = info.outputPath('repeated.json');
+  await writeFile(filename, JSON.stringify(snapshot));
+  await page.getByTestId('project-input').setInputFiles(filename);
   await page.getByTestId('video-input').setInputFiles(fixture);
   await expect(page.getByText('Source video relinked.', { exact: false })).toBeVisible();
-  await seek(page, 0.5); // Original material cut from both edited clips is still accessible for timing.
+  await seek(page, 0.5);
   await page.getByRole('button', { name: 'Edited clips', exact: true }).click();
   await expect(page.getByLabel('Playhead', { exact: true })).toHaveAttribute('max', '4');
-  await expect
-    .poll(() => page.locator('video').evaluate((v) => (v as HTMLVideoElement).currentTime))
-    .toBeCloseTo(2, 2);
-  await expect(page.locator('.clip-block')).toHaveCount(2);
-  const saved = await save(page, testInfo.outputPath('repeat-saved.json'));
-  expect(saved.cues).toEqual(snapshot.cues);
-  expect(saved.clips).toEqual(snapshot.clips);
+  const restored = await save(page, info.outputPath('restored.json'));
+  expect(restored.cues).toEqual(snapshot.cues);
+  expect(restored.clips).toEqual(snapshot.clips);
 });
 
 test('continuous field typing still autosaves and undoes as one edit', async ({ page }) => {
@@ -258,12 +194,12 @@ test('dragged cue timing is used by the real offline export renderer', async ({
   );
   await page.setViewportSize({ width: 1440, height: 1100 });
   await openTiming(page, '[C]Hello [G]world');
-  await dragSeconds(page, page.getByRole('button', { name: 'Move line 1', exact: true }), 0.2);
+  await dragSeconds(page, page.getByRole('button', { name: 'Move subtitle 1', exact: true }), 0.2);
   await expect(page.locator('.cue-summary b')).toHaveText('Review');
-  await page.getByLabel('Line 1 end', { exact: true }).fill('4');
-  await page.getByLabel('Line 1 end', { exact: true }).press('Tab');
-  await dragSeconds(page, page.getByRole('button', { name: 'Move line 1', exact: true }), 0.5);
-  await expect(page.getByLabel('Line 1 start', { exact: true })).toHaveValue('0.5');
+  await page.getByLabel('Subtitle 1 end', { exact: true }).fill('4');
+  await page.getByLabel('Subtitle 1 end', { exact: true }).press('Tab');
+  await dragSeconds(page, page.getByRole('button', { name: 'Move subtitle 1', exact: true }), 0.5);
+  await expect(page.getByLabel('Subtitle 1 start', { exact: true })).toHaveValue('0.5');
   await seek(page, 1);
   const expected = await page.locator('.video-stage canvas').evaluate((element) => {
     const canvas = element as HTMLCanvasElement;

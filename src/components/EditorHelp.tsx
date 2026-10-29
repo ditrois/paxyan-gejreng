@@ -7,19 +7,18 @@ export function EditorHelp() {
       </p>
       <h3>Lyrics and timing</h3>
       <p>
-        Plain text is the default: two chord/lyric pairs stay in one four-row subtitle. Spaces,
-        indentation and chord rows stay together in the multiline editor, preview and export, with
-        one start/end interval for the whole block. Blank lines separate blocks; headings and a
-        final incomplete block remain shorter. A fixed-width font preserves columns. Existing
-        projects keep their saved format. To change one, select Plain text and Apply lyrics; this
-        regroups the source sheet and resets its timing estimates as one undoable change. Separate
-        chord events remain available for older projects. New timings always need review.
+        Each subtitle keeps two chord/lyric pairs together as one four-row text block, with one
+        start/end interval. Spaces and indentation stay together in preview and export. Blank lines
+        separate blocks; headings and final incomplete blocks remain shorter. Older projects open as
+        text blocks automatically. Their complete original is kept as a downloadable backup.
+        Matching outer timings are carried over and marked for review. There is no separate chord
+        editor or format selection. Apply lyrics updates blocks directly.
       </p>
       <p>
         Auto-sync downloads a multilingual model and runtime on first use (about 70 MB total). It
         matches your supplied words locally; singing and repeated choruses often need correction.
         Compatibility mode works without a GPU. If download or analysis fails, use the source
-        waveform, line/chord handles, numeric times, or tap-to-time.
+        waveform, subtitle handles, numeric times, or tap-to-time.
       </p>
       <h3>Video and audio</h3>
       <p>

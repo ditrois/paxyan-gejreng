@@ -21,17 +21,12 @@ test('plain four-row text blocks stay together in editor, JSON, recovery and off
   page.on('dialog', (d) => d.accept());
   await page.setViewportSize({ width: 1440, height: 1100 });
   await page.goto('/');
-  await expect(page.getByLabel('Subtitle format', { exact: true })).toHaveValue('text');
+  await expect(page.getByLabel('Subtitle format', { exact: true })).toHaveCount(0);
   await page.getByTestId('video-input').setInputFiles(path.resolve('tests/fixtures/source.webm'));
   await expect(page.getByText('Video opened.', { exact: false })).toBeVisible();
   const input = page.getByLabel('Lyrics with chords');
   await input.fill(raw);
-  // Changing format before the first apply must not erase unapplied text.
-  await page.getByLabel('Subtitle format', { exact: true }).selectOption('chords');
-  await expect(input).toHaveValue(raw);
-  await page.getByLabel('Subtitle format', { exact: true }).selectOption('text');
   await page.getByRole('button', { name: 'Apply lyrics', exact: true }).click();
-  await page.getByRole('button', { name: 'Use these lyrics', exact: true }).click();
   await expect(page.locator('.cue-card')).toHaveCount(2);
   await expect(page.locator('.text-subtitle-preview').first()).toHaveCSS('white-space', 'pre');
   await page.locator('.cue-card summary').first().click();

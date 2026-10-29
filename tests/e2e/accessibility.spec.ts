@@ -1,4 +1,3 @@
-import { useChordEvents } from './legacy-subtitles';
 import { expect, test } from '@playwright/test';
 import AxeBuilder from '@axe-core/playwright';
 import path from 'node:path';
@@ -28,7 +27,6 @@ test('editor panels and native dialogs have accessible names, focus and desktop/
   await expect(help).toBeFocused();
   await page.getByTestId('video-input').setInputFiles(path.resolve('tests/fixtures/source.webm'));
   await expect(page.getByText('Video opened.', { exact: false })).toBeVisible();
-  await useChordEvents(page);
   await page
     .getByLabel('Lyrics with chords')
     .fill('[Am]Cahaya pagi [G]bersamamu\n[C]Sing a little [F]song');

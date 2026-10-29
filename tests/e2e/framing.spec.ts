@@ -1,4 +1,3 @@
-import { useChordEvents } from './legacy-subtitles';
 import { expect, test, type Page } from '@playwright/test';
 import { readFile } from 'node:fs/promises';
 import { execFileSync } from 'node:child_process';
@@ -24,7 +23,6 @@ for (const rotated of [false, true])
       .getByTestId('video-input')
       .setInputFiles(path.resolve(`tests/fixtures/source${rotated ? '-rotated.mp4' : '.webm'}`));
     await expect(page.getByText('Video opened.', { exact: false })).toBeVisible();
-    await useChordEvents(page);
     await page.getByLabel('Lyrics with chords').fill('[C]Keep the timing');
     await page.getByRole('button', { name: 'Apply lyrics', exact: true }).click();
     await page.getByRole('tab', { name: 'Video', exact: true }).click();

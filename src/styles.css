@@ -425,7 +425,7 @@ h1 span {
 }
 .cue-summary > .text-subtitle-preview {
   white-space: pre;
-  overflow: auto;
+  overflow: hidden;
   font:
     12px/1.6 ui-monospace,
     SFMono-Regular,

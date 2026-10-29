@@ -52,9 +52,6 @@ export function TimingTimeline({
   const contentWidth = Math.max(width, width * zoom);
   const scale = contentWidth / seconds;
   const overlaps = overlappingCues(project.cues);
-  const outside = project.cues.flatMap((c) =>
-    c.chords.filter((ch) => ch.at < c.start || ch.at >= c.end),
-  ).length;
   useEffect(() => {
     const node = scroller.current;
     if (!node) return;
@@ -220,8 +217,7 @@ export function TimingTimeline({
       <div className="timing-grid">
         <div className="timing-labels">
           <span>WAVEFORM</span>
-          <span>{project.subtitleMode === 'text' ? 'SUBTITLES' : 'LYRICS'}</span>
-          {project.subtitleMode !== 'text' && <span>CHORDS</span>}
+          <span>SUBTITLES</span>
         </div>
         <div
           className="timing-scroll"
@@ -275,13 +271,13 @@ export function TimingTimeline({
                 >
                   <button
                     className="timing-handle left"
-                    aria-label={`Resize line ${i + 1} start`}
+                    aria-label={`Resize subtitle ${i + 1} start`}
                     disabled={disabled}
                     {...events(cue, 'start')}
                   />
                   <button
                     className="timing-cue-body"
-                    aria-label={`Move ${cue.textBlock ? 'subtitle' : 'line'} ${i + 1}`}
+                    aria-label={`Move subtitle ${i + 1}`}
                     title={`${cue.text || 'Instrumental'} · ${cue.start.toFixed(3)}–${cue.end.toFixed(3)}s. Drag, or use arrows to fine-tune.`}
                     disabled={disabled}
                     {...events(cue, 'move')}
@@ -294,36 +290,13 @@ export function TimingTimeline({
                   </button>
                   <button
                     className="timing-handle right"
-                    aria-label={`Resize line ${i + 1} end`}
+                    aria-label={`Resize subtitle ${i + 1} end`}
                     disabled={disabled}
                     {...events(cue, 'end')}
                   />
                 </div>
               ))}
             </div>
-            {project.subtitleMode !== 'text' && (
-              <div className="timing-chord-lane">
-                {project.cues.flatMap((cue, ci) =>
-                  cue.chords.map((ch, i) => (
-                    <button
-                      key={ch.id}
-                      className={`timing-chord ${selected === cue.id ? 'selected' : ''} ${ch.at < cue.start || ch.at >= cue.end ? 'outside' : ''}`}
-                      style={{ left: ch.at * scale }}
-                      aria-label={`Move line ${ci + 1} chord ${i + 1}`}
-                      title={`${ch.symbol} · ${ch.at.toFixed(3)}s. Drag, or use arrows.`}
-                      disabled={disabled}
-                      {...events(cue, 'chord', ch.id)}
-                      onClick={() => {
-                        onSelect(cue.id);
-                        onSeek(ch.at);
-                      }}
-                    >
-                      {ch.symbol}
-                    </button>
-                  )),
-                )}
-              </div>
-            )}
             <div className="timing-playhead" style={{ left: time * scale }} aria-hidden="true" />
           </div>
         </div>
@@ -332,11 +305,11 @@ export function TimingTimeline({
         <div className="timing-edit-buttons">
           <Button size="small" disabled={disabled || !project.cues.length} onClick={onTap}>
             <Hand size={13} />
-            {project.subtitleMode === 'text' ? 'Tap next subtitle (T)' : 'Tap next line (T)'}
+            Tap next subtitle (T)
           </Button>
           <Button size="small" disabled={disabled || !selected} onClick={onSplit}>
             <Scissors size={13} />
-            {project.subtitleMode === 'text' ? 'Split subtitle' : 'Split line'}
+            Split subtitle
           </Button>
           <Button size="small" disabled={disabled || !selected} onClick={onMerge}>
             <Merge size={13} />
@@ -370,18 +343,10 @@ export function TimingTimeline({
           </Button>
         </form>
       </div>
-      <p
-        className={
-          overlaps.size || outside ? 'subtle-warning timing-help' : 'muted small timing-help'
-        }
-      >
+      <p className={overlaps.size ? 'subtle-warning timing-help' : 'muted small timing-help'}>
         {overlaps.size
-          ? `${overlaps.size} overlapping lines need review. The first matching line is shown in preview.`
-          : outside
-            ? `${outside} chord events fall outside their lyric interval. Adjust the line boundary or move the chord; it is visible while its line is active.`
-            : project.subtitleMode === 'text'
-              ? 'Drag a whole subtitle or its edges to time all four rows together. Arrows: one frame; Shift+arrows: 0.1s. Escape cancels a drag.'
-              : 'Drag a line to move its chords too. Drag edges or individual chords separately. Arrows: one frame; Shift+arrows: 0.1s. Escape cancels a drag.'}
+          ? `${overlaps.size} overlapping subtitles need review. The first matching block is shown in preview.`
+          : 'Drag a whole subtitle or its edges to time all four rows together. Arrows: one frame; Shift+arrows: 0.1s. Escape cancels a drag.'}
       </p>
     </section>
   );

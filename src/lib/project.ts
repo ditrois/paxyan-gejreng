@@ -63,6 +63,7 @@ export const projectSchema = z
       .nullable(),
     lyrics: z.string().max(100_000),
     subtitleMode: z.enum(['text', 'chords']).default('chords'),
+    originalProject: z.string().max(8_000_000).optional(),
     cues: z.array(cueSchema).max(1500),
     clips: z
       .array(
