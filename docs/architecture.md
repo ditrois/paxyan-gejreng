@@ -33,7 +33,7 @@ Export samples each segment at 30 fps from its exact start, shortens its last sa
 
 `layout.ts` accepts a text measurement function and returns bounded text/chord rows, stacked collision lanes and explicit overflow warnings. Layouts are cached per immutable project/cue/size. `fonts.ts` loads Noto Sans 600/700 from pinned `@fontsource/noto-sans` 5.2.10 into both document and worker FontFaceSets and Cache Storage, independent of service-worker activation. Export waits for these fonts. The OFL notice is shipped in `public/licenses/`.
 
-ChordPro import retains raw source, section labels, metadata and unknown/malformed content. Ambiguous conversions require an in-app review. A bounded monotonic line match retains unchanged cue/chord IDs and timing; Unicode prefix/suffix anchor mapping preserves unaffected chord anchors during direct edits and marks affected cues for review.
+Lyric import retains raw source, section labels, metadata and unknown/malformed content. The import review displays the exact source snapshot in a horizontally scrollable monospaced block, preserving whitespace and line breaks. Applying commits that snapshot to project lyrics; cue extraction remains separate and never serializes bracketed chords into the displayed sheet. A bounded monotonic line match retains unchanged cue/chord IDs and timing; Unicode prefix/suffix anchor mapping preserves unaffected chord anchors during direct edits and marks affected cues for review.
 
 Video decode/render/encode and audio processing run concurrently within each source range. Samples are released and writes awaited for backpressure. MP4 uses trailing metadata (`fastStart: false`) to avoid buffering the entire output in memory. The browser never sends media to a rendering service.
 

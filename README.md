@@ -29,7 +29,7 @@ npm run preview
 ## Use the editor
 
 1. Open a local video. Import reads metadata, generates three thumbnails and waveform peaks without uploading the file.
-2. Paste ChordPro lyrics, such as `[Am]A little light across the [G]water`, and click **Apply lyrics**. Chords above lyric lines, unknown tokens and ambiguous chord-only rows open a review before applying. `{title: Song}`, `{key: C}` and `{capo: 2}` import optional song details; section labels remain attached to cues. Malformed/unsupported directives remain editable text.
+2. Paste your chord sheet as written and click **Apply lyrics**. Chords above lyric lines, spaces, blank lines and chord-only rows stay in their original format in the editor, import review and saved project. Long rows scroll horizontally. Bracketed ChordPro, such as `[Am]A little light across the [G]water`, also works. `{title: Song}`, `{key: C}` and `{capo: 2}` import optional song details; section labels remain attached to cues. Malformed/unsupported directives remain editable text.
 3. New cues initially use **estimated spacing**. Auto-sync offers on-device Whisper timing; each cue remains marked for review until aligned or manually edited. Open a cue to change source-time boundaries, text, chord positions, or chord timestamps.
 4. Style the bottom overlay. In **Edited clips**, drag clips to reorder and their edges to trim. The Video panel also offers numeric trim, split, repeat, delete, aspect ratio, fit/center crop, volume/mute, and fades. Edits preserve the original source file. Undo/redo is available.
 5. Save a `.guitarproject.json` backup. Reopen it and select the original video to relink. The full-file SHA-256 identity check detects a changed source; it never silently applies timings to another video.

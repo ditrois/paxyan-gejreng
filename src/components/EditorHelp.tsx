@@ -7,9 +7,10 @@ export function EditorHelp() {
       </p>
       <h3>Lyrics and timing</h3>
       <p>
-        Write chords in brackets, for example <code>[Am]Aku [G]bernyanyi</code>. Chords above lyrics
-        open a conversion review. Use a chord-only line for instrumental sections. New timings are
-        estimates: review every line before exporting.
+        Paste your chord sheet with chords above the lyrics. Spaces, blank lines and chord rows stay
+        as written in the text and import review. Bracketed chords, such as
+        <code> [Am]Aku [G]bernyanyi</code>, also work. Use a chord-only line for instrumental
+        sections. New timings are estimates: review every line before exporting.
       </p>
       <p>
         Auto-sync downloads a multilingual model and runtime on first use (about 70 MB total). It
