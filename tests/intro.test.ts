@@ -21,7 +21,7 @@ describe('tutorial intro contract', () => {
     migrated.intro.enabled = true;
     expect(outputDuration(migrated)).toBe(0);
   });
-  it('adds ten output seconds across reordered/repeated clips and shifts fades without touching sources', () => {
+  it('adds three output seconds across reordered/repeated clips and shifts fades without touching sources', () => {
     const p = newProject();
     p.intro.enabled = true;
     p.clips = [
@@ -30,26 +30,32 @@ describe('tutorial intro contract', () => {
       { id: 'repeat', start: 2, end: 3 },
     ];
     const original = structuredClone(p.clips);
-    expect(outputDuration(p)).toBe(13);
+    expect(outputDuration(p)).toBe(6);
     expect(editedSegments(p).map((s) => [s.outputStart, s.outputEnd])).toEqual([
-      [10, 11],
-      [11, 12],
-      [12, 13],
+      [3, 4],
+      [4, 5],
+      [5, 6],
     ]);
     p.audio = { muted: false, volume: 0.8, fadeIn: 0.5, fadeOut: 0.5 };
-    expect(gainAt(p, 9.9)).toBe(0);
-    expect(gainAt(p, 10.25)).toBeCloseTo(0.4);
-    expect(gainAt(p, 12.75)).toBeCloseTo(0.4);
+    expect(gainAt(p, 2.9)).toBe(0);
+    expect(gainAt(p, 3.25)).toBeCloseTo(0.4);
+    expect(gainAt(p, 5.75)).toBeCloseTo(0.4);
     expect(p.clips).toEqual(original);
   });
-  it('selects the original frame at 20 seconds and a decodable last frame for short videos', () => {
-    expect(introFrameTime(24)).toBe(20);
-    expect(introFrameTime(20.01)).toBe(20);
-    expect(introFrameTime(20)).toBeCloseTo(19.999);
-    expect(introFrameTime(6)).toBeCloseTo(5.999);
-    expect(introFrameTime(0.01)).toBeCloseTo(0.009);
-    for (const fps of [24, 25, 30, 60, 120])
-      expect(Math.floor(introFrameTime(1) * fps)).toBe(fps - 1);
+  it('uses the original midpoint under 40 seconds and 00:20 at/above that boundary', () => {
+    for (const [seconds, expected] of [
+      [0, 0],
+      [0.01, 0.005],
+      [1.5, 0.75],
+      [6, 3],
+      [24, 12],
+      [30, 15],
+      [39.999, 19.9995],
+      [40, 20],
+      [40.001, 20],
+      [60, 20],
+    ])
+      expect(introFrameTime(seconds)).toBeCloseTo(expected, 6);
   });
   it('keeps every title and artist character inside landscape and portrait bounds without ellipses', () => {
     const p = newProject();

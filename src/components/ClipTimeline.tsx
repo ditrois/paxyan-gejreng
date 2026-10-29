@@ -23,6 +23,7 @@ import {
 import {
   editedSegments,
   introDuration,
+  INTRO_SECONDS,
   outputDuration,
   type Clip,
   type Project,
@@ -464,7 +465,7 @@ export function ClipTimeline({
               {offset > 0 && (
                 <button
                   className="clip-intro"
-                  aria-label="Preview 10-second intro"
+                  aria-label={`Preview ${INTRO_SECONDS}-second intro`}
                   style={{ left: 0, width: offset * scale }}
                   disabled={disabled}
                   onClick={() => {
@@ -472,7 +473,7 @@ export function ClipTimeline({
                     onSeek(0);
                   }}
                 >
-                  <strong>Intro · 10s</strong>
+                  <strong>Intro · {INTRO_SECONDS}s</strong>
                   <small>Song title · artist · Tutorial Gitar</small>
                 </button>
               )}

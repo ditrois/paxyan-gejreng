@@ -18,9 +18,9 @@ async function configure(page: Page) {
     .getByLabel('Song title', { exact: true })
     .fill('A Long Song Title — Every Word Appears On The Intro');
   await page.getByLabel('Song artist', { exact: true }).fill('Example Artist & Guitar Teacher');
-  await page.getByLabel('Add 10-second intro', { exact: true }).check();
+  await page.getByLabel('Add 3-second intro', { exact: true }).check();
   await expect(
-    page.getByRole('button', { name: 'Preview 10-second intro', exact: true }),
+    page.getByRole('button', { name: 'Preview 3-second intro', exact: true }),
   ).toBeVisible();
 }
 const frame = (file: string, at: number) =>
@@ -44,8 +44,11 @@ const frame = (file: string, at: number) =>
     { maxBuffer: 8 * 1024 ** 2 },
   );
 
-for (const sampleRate of [44100, 48000])
-  test(`20-second still, intro playback/recovery and offline export retain title, cues, cuts and ${sampleRate} Hz audio`, async ({
+for (const { sampleRate, seconds, capture } of [
+  { sampleRate: 44100, seconds: 40, capture: 20 },
+  { sampleRate: 48000, seconds: 24, capture: 12 },
+])
+  test(`intro still from ${capture}s of a ${seconds}s source retains title, cues, cuts and ${sampleRate} Hz audio offline`, async ({
     page,
     context,
   }, info) => {
@@ -64,7 +67,7 @@ for (const sampleRate of [44100, 48000])
       '-f',
       'lavfi',
       '-i',
-      'color=c=0x9b2525:s=640x360:r=30:d=20',
+      `color=c=0x9b2525:s=640x360:r=30:d=${capture}`,
       '-f',
       'lavfi',
       '-i',
@@ -72,11 +75,11 @@ for (const sampleRate of [44100, 48000])
       '-f',
       'lavfi',
       '-i',
-      'color=c=0x25359b:s=640x360:r=30:d=2',
+      `color=c=0x25359b:s=640x360:r=30:d=${seconds - capture - 2}`,
       '-f',
       'lavfi',
       '-i',
-      `sine=frequency=440:sample_rate=${sampleRate}:duration=24`,
+      `sine=frequency=440:sample_rate=${sampleRate}:duration=${seconds}`,
       '-filter_complex',
       '[0:v][1:v][2:v]concat=n=3:v=1:a=0[v]',
       '-map',
@@ -103,9 +106,9 @@ for (const sampleRate of [44100, 48000])
     await page.getByRole('button', { name: 'Apply lyrics', exact: true }).click();
     await configure(page);
     await page.getByRole('button', { name: 'Undo', exact: true }).click();
-    await expect(page.getByLabel('Add 10-second intro', { exact: true })).not.toBeChecked();
+    await expect(page.getByLabel('Add 3-second intro', { exact: true })).not.toBeChecked();
     await page.getByRole('button', { name: 'Redo', exact: true }).click();
-    await expect(page.getByLabel('Add 10-second intro', { exact: true })).toBeChecked();
+    await expect(page.getByLabel('Add 3-second intro', { exact: true })).toBeChecked();
     const manifest = info.outputPath('intro.json'),
       p = await save(page, manifest);
     const cues = structuredClone(p.cues);
@@ -126,7 +129,7 @@ for (const sampleRate of [44100, 48000])
         return d[1] > d[0] * 2 && d[1] > d[2] * 1.5;
       });
     await expect.poll(green).toBe(true);
-    await expect(page.getByLabel('Playhead', { exact: true })).toHaveAttribute('max', '13');
+    await expect(page.getByLabel('Playhead', { exact: true })).toHaveAttribute('max', '6');
     const expected = await page.locator('.video-stage canvas').evaluate((c) => {
       const canvas = c as HTMLCanvasElement,
         d = canvas.getContext('2d')!.getImageData(0, 0, canvas.width, canvas.height).data,
@@ -148,16 +151,16 @@ for (const sampleRate of [44100, 48000])
       paused,
       2,
     );
-    await seek(page, 9.8);
+    await seek(page, 2.8);
     await page.getByRole('button', { name: 'Play', exact: true }).click();
     await expect
       .poll(async () => +(await page.getByLabel('Playhead', { exact: true }).inputValue()))
-      .toBeGreaterThan(10.1);
+      .toBeGreaterThan(3.1);
     await page.getByRole('button', { name: 'Pause', exact: true }).click();
     for (const [output, input] of [
-      [10.5, 2.5],
-      [11.5, 0.5],
-      [12.5, 2.5],
+      [3.5, 2.5],
+      [4.5, 0.5],
+      [5.5, 2.5],
     ]) {
       await seek(page, output);
       await expect
@@ -167,7 +170,10 @@ for (const sampleRate of [44100, 48000])
         .toBeCloseTo(input, 2);
     }
     await page.getByRole('button', { name: 'Subtitle timing', exact: true }).click();
-    await expect(page.getByLabel('Playhead', { exact: true })).toHaveAttribute('max', '24');
+    await expect(page.getByLabel('Playhead', { exact: true })).toHaveAttribute(
+      'max',
+      String(seconds),
+    );
     await page.getByRole('button', { name: 'Edited clips', exact: true }).click();
     const saved = await save(page, info.outputPath('checked.json'));
     expect(saved.cues).toEqual(cues);
@@ -197,13 +203,13 @@ for (const sampleRate of [44100, 48000])
         { encoding: 'utf8' },
       ),
     );
-    expect(Number(probe.format.duration)).toBeCloseTo(13, 1);
+    expect(Number(probe.format.duration)).toBeCloseTo(6, 1);
     expect(probe.streams.map((s: { codec_name: string }) => s.codec_name)).toEqual(
       expect.arrayContaining(['vp9', 'opus']),
     );
     const a = frame(output, 1),
-      b = frame(output, 9.9),
-      body = frame(output, 10.1);
+      b = frame(output, 2.9),
+      body = frame(output, 3.1);
     const pixel = (data: Buffer) =>
       Array.from(data.subarray((40 * 1280 + 40) * 3, (40 * 1280 + 40) * 3 + 3));
     expect(pixel(a)[1]).toBeGreaterThan(pixel(a)[0] * 2);
@@ -235,19 +241,19 @@ for (const sampleRate of [44100, 48000])
         return Math.sqrt(sum / 1920);
       };
     expect(rms(audio, 1)).toBeLessThan(0.0001);
-    expect(rms(audio, 9.5)).toBeLessThan(0.0001);
+    expect(rms(audio, 2.5)).toBeLessThan(0.0001);
     for (const [out, src] of [
-      [10.08, 2.08],
-      [10.5, 2.5],
-      [12.8, 2.8],
+      [3.08, 2.08],
+      [3.5, 2.5],
+      [5.8, 2.8],
     ]) {
-      const center = out - 10 + 0.02,
+      const center = out - 3 + 0.02,
         gain = 0.5 * Math.min(1, center / 0.4, (3 - center) / 0.4);
       expect(Math.abs(rms(audio, out) / rms(original, src) - gain)).toBeLessThan(0.04);
     }
   });
 
-test('short rotated sources use the last frame and title/artist are required for intro export', async ({
+test('short rotated sources use the middle frame and title/artist are required for intro export', async ({
   page,
 }) => {
   await page.goto('/');
@@ -256,15 +262,13 @@ test('short rotated sources use the last frame and title/artist are required for
     .setInputFiles(path.resolve('tests/fixtures/source-rotated.mp4'));
   await expect(page.getByText('Video opened.', { exact: false })).toBeVisible();
   await page.getByRole('tab', { name: 'Style', exact: true }).click();
-  await page.getByLabel('Add 10-second intro', { exact: true }).check();
-  await expect(
-    page.getByText('This video ends at or before 00:20.', { exact: false }),
-  ).toBeVisible();
+  await page.getByLabel('Add 3-second intro', { exact: true }).check();
+  await expect(page.getByText('This video is under 40 seconds.', { exact: false })).toBeVisible();
   await expect
     .poll(() =>
       page.locator('.video-stage video').evaluate((v) => (v as HTMLVideoElement).currentTime),
     )
-    .toBeCloseTo(1.499, 2);
+    .toBeCloseTo(0.75, 2);
   await page.getByRole('button', { name: 'Export video', exact: true }).click();
   await expect(page.getByRole('button', { name: /^Export (MP4|WEBM)$/ })).toBeDisabled();
   await page.getByRole('button', { name: 'Back to editing', exact: true }).click();
@@ -272,8 +276,8 @@ test('short rotated sources use the last frame and title/artist are required for
   await page.getByLabel('Song artist', { exact: true }).fill('Demo Artist');
   await page.getByRole('tab', { name: 'Video', exact: true }).click();
   await page.getByRole('button', { name: '9:16', exact: true }).click();
-  await expect(page.getByLabel('Playhead', { exact: true })).toHaveAttribute('max', '11.5');
+  await expect(page.getByLabel('Playhead', { exact: true })).toHaveAttribute('max', '4.5');
   await expect(
-    page.getByRole('button', { name: 'Preview 10-second intro', exact: true }),
+    page.getByRole('button', { name: 'Preview 3-second intro', exact: true }),
   ).toBeVisible();
 });

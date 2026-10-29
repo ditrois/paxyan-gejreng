@@ -165,7 +165,7 @@ export function newProject(): Project {
   };
 }
 export const duration = (clips: Clip[]) => clips.reduce((sum, c) => sum + (c.end - c.start), 0);
-export const INTRO_SECONDS = 10;
+export const INTRO_SECONDS = 3;
 export const introDuration = (p: Pick<Project, 'intro' | 'clips'>) =>
   p.intro.enabled && p.clips.length ? INTRO_SECONDS : 0;
 export const outputDuration = (p: Pick<Project, 'intro' | 'clips'>) =>
@@ -176,8 +176,7 @@ export const editedSegments = (p: Pick<Project, 'intro' | 'clips'>) =>
     outputStart: s.outputStart + introDuration(p),
     outputEnd: s.outputEnd + introDuration(p),
   }));
-export const introFrameTime = (seconds: number) =>
-  seconds > 20 ? 20 : Math.max(0, seconds - 0.001);
+export const introFrameTime = (seconds: number) => (seconds < 40 ? seconds / 2 : 20);
 export function locate(clips: Clip[], outputTime: number) {
   for (const { clip, index, length, outputStart, outputEnd } of clipSegments(clips)) {
     // Fractional source subtraction may put an exact cut a few ULPs after its output time.

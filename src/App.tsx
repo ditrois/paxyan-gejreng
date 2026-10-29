@@ -46,6 +46,7 @@ import {
   formatTime,
   gainAt,
   id,
+  INTRO_SECONDS,
   introDuration,
   introFrameTime,
   outputDuration,
@@ -1214,7 +1215,9 @@ export default function App() {
   function splitVideo() {
     if (job || modeRef.current !== 'edit' || p.clips.length >= 500) return;
     if (timeRef.current < introDuration(p)) {
-      notice('The intro is fixed at 10 seconds. Seek into the video to split a clip.');
+      notice(
+        `The intro is fixed at ${INTRO_SECONDS} seconds. Seek into the video to split a clip.`,
+      );
       return;
     }
     pauseClipEdit();
@@ -1690,11 +1693,11 @@ export default function App() {
                     Show title, key and capo
                   </label>
                 </Section>
-                <Section title="Tutorial intro" hint="10 SECONDS">
+                <Section title="Tutorial intro" hint={`${INTRO_SECONDS} SECONDS`}>
                   <label className="check-field">
                     <HistoryInput
                       type="checkbox"
-                      aria-label="Add 10-second intro"
+                      aria-label={`Add ${INTRO_SECONDS}-second intro`}
                       checked={p.intro.enabled}
                       onChange={(event) => {
                         pausePlayback();
@@ -1707,15 +1710,16 @@ export default function App() {
                         setTime(0);
                       }}
                     />
-                    Add a 10-second intro
+                    Add a {INTRO_SECONDS}-second intro
                   </label>
                   <p className="muted small">
-                    Song title, artist and “Tutorial Gitar” over a still from the original video at
-                    00:20. The intro is silent.
+                    Song title, artist and “Tutorial Gitar” over a still from your original video.
+                    Videos under 40 seconds use the middle frame; longer videos use 00:20. The intro
+                    is silent.
                   </p>
-                  {p.source && p.source.duration <= 20 && (
+                  {p.source && p.source.duration < 40 && (
                     <p className="muted small">
-                      This video ends at or before 00:20. The intro uses its last available frame.
+                      This video is under 40 seconds. The intro uses its middle frame.
                     </p>
                   )}
                   {p.intro.enabled && (!p.song.title.trim() || !p.song.artist.trim()) && (
@@ -2165,7 +2169,7 @@ export default function App() {
                 {timelineMode === 'timing'
                   ? 'SOURCE TIMING PREVIEW'
                   : showingIntro
-                    ? 'INTRO PREVIEW · 10 SECONDS'
+                    ? `INTRO PREVIEW · ${INTRO_SECONDS} SECONDS`
                     : 'EDITED PREVIEW'}
               </span>
               <div>
