@@ -1,3 +1,4 @@
+import { useChordEvents } from './legacy-subtitles';
 import { expect, test } from '@playwright/test';
 import { createServer } from 'node:http';
 import { cp, mkdtemp, readFile, rm } from 'node:fs/promises';
@@ -142,9 +143,11 @@ test('waiting shell updates and rollback preserve edits and recover the saved pr
       .getByTestId('video-input')
       .setInputFiles(path.resolve('tests/fixtures/source.webm'));
     await expect(current.getByText('Video opened.', { exact: false })).toBeVisible();
+    await useChordEvents(current);
     await current.getByLabel('Lyrics with chords').fill('[C]Committed original words');
     await current.getByRole('button', { name: 'Apply lyrics', exact: true }).click();
     await expect(current.getByText('Saved on this device', { exact: true })).toBeVisible();
+    await useChordEvents(current);
     await current.getByLabel('Lyrics with chords').fill('[G]Saved across shell updates');
     directory = nextDist;
     await update();

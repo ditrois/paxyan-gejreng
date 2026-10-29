@@ -1,3 +1,4 @@
+import { useChordEvents } from './legacy-subtitles';
 import { expect, test } from '@playwright/test';
 import { readFile } from 'node:fs/promises';
 import { execFileSync } from 'node:child_process';
@@ -30,6 +31,7 @@ test('local import, cue correction, edits, JSON round-trip and offline video exp
   });
   await page.getByTestId('video-input').setInputFiles(source);
   await expect(page.getByText('Video opened.', { exact: false })).toBeVisible({ timeout: 30000 });
+  await useChordEvents(page);
   await page
     .getByLabel('Lyrics with chords')
     .fill('[C]A little light\n[G]Across the water\n[Am]Bring us home');

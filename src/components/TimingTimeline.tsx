@@ -220,8 +220,8 @@ export function TimingTimeline({
       <div className="timing-grid">
         <div className="timing-labels">
           <span>WAVEFORM</span>
-          <span>LYRICS</span>
-          <span>CHORDS</span>
+          <span>{project.subtitleMode === 'text' ? 'SUBTITLES' : 'LYRICS'}</span>
+          {project.subtitleMode !== 'text' && <span>CHORDS</span>}
         </div>
         <div
           className="timing-scroll"
@@ -281,7 +281,7 @@ export function TimingTimeline({
                   />
                   <button
                     className="timing-cue-body"
-                    aria-label={`Move line ${i + 1}`}
+                    aria-label={`Move ${cue.textBlock ? 'subtitle' : 'line'} ${i + 1}`}
                     title={`${cue.text || 'Instrumental'} · ${cue.start.toFixed(3)}–${cue.end.toFixed(3)}s. Drag, or use arrows to fine-tune.`}
                     disabled={disabled}
                     {...events(cue, 'move')}
@@ -301,27 +301,29 @@ export function TimingTimeline({
                 </div>
               ))}
             </div>
-            <div className="timing-chord-lane">
-              {project.cues.flatMap((cue, ci) =>
-                cue.chords.map((ch, i) => (
-                  <button
-                    key={ch.id}
-                    className={`timing-chord ${selected === cue.id ? 'selected' : ''} ${ch.at < cue.start || ch.at >= cue.end ? 'outside' : ''}`}
-                    style={{ left: ch.at * scale }}
-                    aria-label={`Move line ${ci + 1} chord ${i + 1}`}
-                    title={`${ch.symbol} · ${ch.at.toFixed(3)}s. Drag, or use arrows.`}
-                    disabled={disabled}
-                    {...events(cue, 'chord', ch.id)}
-                    onClick={() => {
-                      onSelect(cue.id);
-                      onSeek(ch.at);
-                    }}
-                  >
-                    {ch.symbol}
-                  </button>
-                )),
-              )}
-            </div>
+            {project.subtitleMode !== 'text' && (
+              <div className="timing-chord-lane">
+                {project.cues.flatMap((cue, ci) =>
+                  cue.chords.map((ch, i) => (
+                    <button
+                      key={ch.id}
+                      className={`timing-chord ${selected === cue.id ? 'selected' : ''} ${ch.at < cue.start || ch.at >= cue.end ? 'outside' : ''}`}
+                      style={{ left: ch.at * scale }}
+                      aria-label={`Move line ${ci + 1} chord ${i + 1}`}
+                      title={`${ch.symbol} · ${ch.at.toFixed(3)}s. Drag, or use arrows.`}
+                      disabled={disabled}
+                      {...events(cue, 'chord', ch.id)}
+                      onClick={() => {
+                        onSelect(cue.id);
+                        onSeek(ch.at);
+                      }}
+                    >
+                      {ch.symbol}
+                    </button>
+                  )),
+                )}
+              </div>
+            )}
             <div className="timing-playhead" style={{ left: time * scale }} aria-hidden="true" />
           </div>
         </div>
@@ -330,11 +332,11 @@ export function TimingTimeline({
         <div className="timing-edit-buttons">
           <Button size="small" disabled={disabled || !project.cues.length} onClick={onTap}>
             <Hand size={13} />
-            Tap next line (T)
+            {project.subtitleMode === 'text' ? 'Tap next subtitle (T)' : 'Tap next line (T)'}
           </Button>
           <Button size="small" disabled={disabled || !selected} onClick={onSplit}>
             <Scissors size={13} />
-            Split line
+            {project.subtitleMode === 'text' ? 'Split subtitle' : 'Split line'}
           </Button>
           <Button size="small" disabled={disabled || !selected} onClick={onMerge}>
             <Merge size={13} />
@@ -377,7 +379,9 @@ export function TimingTimeline({
           ? `${overlaps.size} overlapping lines need review. The first matching line is shown in preview.`
           : outside
             ? `${outside} chord events fall outside their lyric interval. Adjust the line boundary or move the chord; it is visible while its line is active.`
-            : 'Drag a line to move its chords too. Drag edges or individual chords separately. Arrows: one frame; Shift+arrows: 0.1s. Escape cancels a drag.'}
+            : project.subtitleMode === 'text'
+              ? 'Drag a whole subtitle or its edges to time all four rows together. Arrows: one frame; Shift+arrows: 0.1s. Escape cancels a drag.'
+              : 'Drag a line to move its chords too. Drag edges or individual chords separately. Arrows: one frame; Shift+arrows: 0.1s. Escape cancels a drag.'}
       </p>
     </section>
   );

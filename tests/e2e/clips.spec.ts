@@ -1,3 +1,4 @@
+import { useChordEvents } from './legacy-subtitles';
 import { expect, test, type Locator, type Page } from '@playwright/test';
 import { readFile } from 'node:fs/promises';
 import { execFileSync } from 'node:child_process';
@@ -102,6 +103,7 @@ test('clip gestures, keyboard edits and recovery keep stable selection and one u
 }, info) => {
   await page.setViewportSize({ width: 1440, height: 1100 });
   await open(page);
+  await useChordEvents(page);
   await page.getByLabel('Lyrics with chords').fill('[C]Keep these [G]source anchors');
   await page.getByRole('button', { name: 'Apply lyrics', exact: true }).click();
   await split(page, 2);
@@ -207,6 +209,7 @@ test('ripple delete clears the final preview and restore/undo retain the origina
   page,
 }, info) => {
   await open(page);
+  await useChordEvents(page);
   await page.getByLabel('Lyrics with chords').fill('[C]Visible line');
   await page.getByRole('button', { name: 'Apply lyrics', exact: true }).click();
   await split(page, 2);
@@ -284,6 +287,7 @@ test('VFR cuts, drag trims, reorder and repeat match native preview, offline exp
   });
   await page.setViewportSize({ width: 1440, height: 1100 });
   await open(page, vfr);
+  await useChordEvents(page);
   await page.getByLabel('Lyrics with chords').fill('[C]Across [G]every [Am]cut');
   await page.getByRole('button', { name: 'Apply lyrics', exact: true }).click();
   await page.locator('.cue-card summary').click();

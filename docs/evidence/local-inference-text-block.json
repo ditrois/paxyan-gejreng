@@ -1,0 +1,50 @@
+{
+  "buildVersion": "c1ed3f01bf5d299d",
+  "buildIndexSha256": "b38eaebc1781b4d32698d43c7d27d487003a0073d8fad14b0adc4066747f2eff",
+  "runtimeDigest": "49871f5a4409519797e127440868a6d1923339d9185907f301a5b2a1d90af082",
+  "runtimeModuleDigest": "0966b6105cd936744498aa60df7a22cbd47af3374dbc64a9ab561c08a71e3611",
+  "capabilities": {
+    "webGPUApi": true,
+    "aac48kMono": false,
+    "opus48kMono": true
+  },
+  "kind": "plain-text-block-inference-functional-smoke",
+  "model": "Xenova/whisper-tiny",
+  "revision": "5332fcc35e32a33b86612b9a57a89be7906102b1",
+  "dtype": "q8",
+  "backend": "single-thread WASM",
+  "runtime": "1.31.0-dev.20260914-8d85527a0",
+  "transformers": "4.3.2",
+  "browser": "156.0.8078.4",
+  "platform": "linux",
+  "rounds": [
+    {
+      "offline": false,
+      "elapsedMs": 11989,
+      "matched": 1,
+      "lines": 1,
+      "externalRequests": 28,
+      "peakProcessRssMiB": 1559.3359375
+    },
+    {
+      "offline": true,
+      "elapsedMs": 6673,
+      "matched": 1,
+      "lines": 1,
+      "externalRequests": 0,
+      "peakProcessRssMiB": 1565.1328125
+    }
+  ],
+  "cachedModel": {
+    "files": 7,
+    "bytes": 43622127
+  },
+  "nonGetRequests": 0,
+  "staticDownloadHosts": ["huggingface.co", "us.aws.cdn.hf.co"],
+  "memoryMethod": "sum of browser process-tree RSS at 250 ms, may double-count shared pages; excludes GPU memory",
+  "limitations": "Functional supplied spoken-example check; not a singing boundary-accuracy, physical GPU or creator-pilot benchmark.",
+  "sourceLyricRows": 2,
+  "sourceChordRows": 2,
+  "subtitleBlocks": 1,
+  "reference": "Public JFK spoken reference with two synthetic chord rows, grouped into one four-row text block; not singing accuracy."
+}

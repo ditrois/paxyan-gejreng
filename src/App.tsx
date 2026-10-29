@@ -32,7 +32,7 @@ import {
 } from 'lucide-react';
 import { Button } from './components/ui/button';
 import { useEditor } from './lib/store';
-import { HistoryInput } from './components/HistoryInput';
+import { HistoryInput, HistoryTextarea } from './components/HistoryInput';
 import { TimingTimeline } from './components/TimingTimeline';
 import { ClipTimeline } from './components/ClipTimeline';
 import { lastClipSample, MIN_CLIP, reorderClips, trimClip } from './lib/clips';
@@ -54,7 +54,7 @@ import {
   type Project,
   type Cue,
 } from './lib/project';
-import { example, parseLyrics, type LyricImport } from './lib/lyrics';
+import { example, parseSubtitles, type LyricImport } from './lib/lyrics';
 import { editCueText, reconcileCues } from './lib/lyric-edit';
 import { drawOverlay, layoutFor } from './lib/draw';
 import { loadFonts } from './lib/fonts';
@@ -160,6 +160,7 @@ export default function App() {
   const [url, setUrl] = useState('');
   const [info, setInfo] = useState<MediaInfo | null>(null);
   const [draft, setDraft] = useState(p.lyrics);
+  const [draftMode, setDraftMode] = useState(p.subtitleMode);
   const [time, setTime] = useState(0);
   const timeRef = useRef(0);
   const [playing, setPlaying] = useState(false);
@@ -228,7 +229,7 @@ export default function App() {
   const hit = locate(p.clips, time);
   const sourceTime = timelineMode === 'timing' ? time : (hit?.sourceTime ?? 0);
   const size = dimensions(p);
-  const pendingText = draft !== p.lyrics;
+  const pendingText = draft !== p.lyrics || draftMode !== p.subtitleMode;
   const notice = useCallback((s: string) => setToast(s), []);
   useEffect(() => {
     let active = true;
@@ -261,9 +262,10 @@ export default function App() {
 
   useEffect(() => {
     setDraft(p.lyrics);
+    setDraftMode(p.subtitleMode);
     setSelectedCue(null);
     setTapDone(false);
-  }, [p.id, p.lyrics]);
+  }, [p.id, p.lyrics, p.subtitleMode]);
   useEffect(() => {
     if (selectedCue && !p.cues.some((c) => c.id === selectedCue)) {
       setSelectedCue(p.cues[0]?.id ?? null);
@@ -753,7 +755,7 @@ export default function App() {
           edit((project) => {
             project.source = source;
             project.clips = [{ id: id(), start: 0, end: data.info.duration }];
-            const parsed = parseLyrics(project.lyrics, data.info.duration);
+            const parsed = parseSubtitles(project.lyrics, data.info.duration, project.subtitleMode);
             project.cues = parsed.cues;
             project.song = { ...project.song, ...parsed.metadata };
             if (project.name === 'Untitled session')
@@ -783,7 +785,7 @@ export default function App() {
       return;
     }
     try {
-      const result = parseLyrics(draft, p.source.duration);
+      const result = parseSubtitles(draft, p.source.duration, draftMode);
       if (result.review) {
         setImportPreview(result);
         return;
@@ -797,6 +799,7 @@ export default function App() {
     if (
       update((next) => {
         next.lyrics = result.sourceText;
+        next.subtitleMode = result.subtitleMode ?? 'chords';
         next.cues = reconcileCues(next.cues, result.cues);
         next.song = { ...next.song, ...result.metadata };
       })
@@ -1387,6 +1390,25 @@ export default function App() {
             {tab === 'lyrics' && (
               <>
                 <Section title="Your song, your words" hint="CHORD SHEET">
+                  <label className="field">
+                    <span>Subtitle format</span>
+                    <select
+                      aria-label="Subtitle format"
+                      value={draftMode}
+                      disabled={!!job || !ready}
+                      onChange={(e) => {
+                        const mode = e.target.value as Project['subtitleMode'];
+                        setDraftMode(mode);
+                        if (!p.cues.length && draft === p.lyrics)
+                          update((next) => {
+                            next.subtitleMode = mode;
+                          });
+                      }}
+                    >
+                      <option value="text">Plain text · 4 rows per subtitle</option>
+                      <option value="chords">Separate chord events · existing format</option>
+                    </select>
+                  </label>
                   <label className="sr-only" htmlFor="lyric-input">
                     Lyrics with chords
                   </label>
@@ -1403,7 +1425,11 @@ export default function App() {
                     spellCheck={false}
                   />
                   <div className="input-hint">
-                    <span>Chords above lyrics or in brackets. Your formatting is kept.</span>
+                    <span>
+                      {draftMode === 'text'
+                        ? 'Two chord/lyric pairs stay together as one text subtitle.'
+                        : 'Chords above lyrics or in brackets. Your formatting is kept.'}
+                    </span>
                     <button onClick={() => setDraft(example)}>Use example</button>
                   </div>
                   <div className="row-actions">
@@ -1421,14 +1447,20 @@ export default function App() {
                     </Button>
                   </div>
                   {pendingText && (
-                    <p className="subtle-warning">Apply your text changes to update the cues.</p>
+                    <p className="subtle-warning">
+                      {draftMode !== p.subtitleMode
+                        ? 'Apply to rebuild subtitles in this format. Timing will need review; undo restores the previous format.'
+                        : 'Apply your text changes to update the cues.'}
+                    </p>
                   )}
                 </Section>
-                <Section title="Timing review" hint={`${p.cues.length} LINES`}>
+                <Section title="Timing review" hint={`${p.cues.length} SUBTITLES`}>
                   {p.cues.length ? (
                     <>
                       <p className="muted small">
-                        Source-video seconds. Open a line to adjust lyrics, chords, and timing.
+                        {p.subtitleMode === 'text'
+                          ? 'Source-video seconds. Edit each complete text block and its start/end time.'
+                          : 'Source-video seconds. Open a line to adjust lyrics, chords, and timing.'}
                       </p>
                       <div className="cue-list">
                         {p.cues.map((cue, index) => (
@@ -1449,7 +1481,11 @@ export default function App() {
                                 {String(index + 1).padStart(2, '0')}
                               </span>
                               <span className="cue-summary">
-                                <span>{cue.text || 'Instrumental chords'}</span>
+                                <span
+                                  className={cue.textBlock ? 'text-subtitle-preview' : undefined}
+                                >
+                                  {cue.text || 'Instrumental chords'}
+                                </span>
                                 <small>
                                   {formatTime(cue.start)} — {formatTime(cue.end)}
                                   <b className={`timing-${cue.timing}`}>
@@ -1466,24 +1502,44 @@ export default function App() {
                             {selectedCue === cue.id && (
                               <div className="cue-controls">
                                 <label className="field">
-                                  <span>Lyric text</span>
-                                  <HistoryInput
-                                    aria-label={`Line ${index + 1} text`}
-                                    value={cue.text}
-                                    onChange={(e) =>
-                                      update((next) => {
-                                        const index = next.cues.findIndex((c) => c.id === cue.id);
-                                        next.cues[index] = editCueText(
-                                          next.cues[index],
-                                          e.target.value,
-                                        );
-                                      })
-                                    }
-                                  />
+                                  <span>
+                                    {cue.textBlock ? 'Subtitle text (up to 4 rows)' : 'Lyric text'}
+                                  </span>
+                                  {cue.textBlock ? (
+                                    <HistoryTextarea
+                                      className="subtitle-text-input"
+                                      aria-label={`Subtitle ${index + 1} text`}
+                                      rows={4}
+                                      wrap="off"
+                                      maxLength={4000}
+                                      spellCheck={false}
+                                      value={cue.text}
+                                      onChange={(e) =>
+                                        update((next) => {
+                                          const i = next.cues.findIndex((c) => c.id === cue.id);
+                                          next.cues[i] = editCueText(next.cues[i], e.target.value);
+                                        })
+                                      }
+                                    />
+                                  ) : (
+                                    <HistoryInput
+                                      aria-label={`Line ${index + 1} text`}
+                                      value={cue.text}
+                                      onChange={(e) =>
+                                        update((next) => {
+                                          const index = next.cues.findIndex((c) => c.id === cue.id);
+                                          next.cues[index] = editCueText(
+                                            next.cues[index],
+                                            e.target.value,
+                                          );
+                                        })
+                                      }
+                                    />
+                                  )}
                                 </label>
                                 <div className="field-grid">
                                   <NumberField
-                                    label={`Line ${index + 1} start`}
+                                    label={`${cue.textBlock ? 'Subtitle' : 'Line'} ${index + 1} start`}
                                     value={cue.start}
                                     max={cue.end - 0.01}
                                     onCommit={(n) =>
@@ -1493,7 +1549,7 @@ export default function App() {
                                     }
                                   />
                                   <NumberField
-                                    label={`Line ${index + 1} end`}
+                                    label={`${cue.textBlock ? 'Subtitle' : 'Line'} ${index + 1} end`}
                                     value={cue.end}
                                     min={cue.start + 0.01}
                                     max={p.source?.duration}
@@ -1666,19 +1722,21 @@ export default function App() {
                         }
                       />
                     </label>
-                    <label className="field">
-                      Chord color
-                      <HistoryInput
-                        aria-label="Chord color"
-                        type="color"
-                        value={p.style.chordColor}
-                        onChange={(e) =>
-                          edit((n) => {
-                            n.style.chordColor = e.target.value;
-                          })
-                        }
-                      />
-                    </label>
+                    {p.subtitleMode !== 'text' && (
+                      <label className="field">
+                        Chord color
+                        <HistoryInput
+                          aria-label="Chord color"
+                          type="color"
+                          value={p.style.chordColor}
+                          onChange={(e) =>
+                            edit((n) => {
+                              n.style.chordColor = e.target.value;
+                            })
+                          }
+                        />
+                      </label>
+                    )}
                   </div>
                 </Section>
                 <Section title="Readability">
@@ -2217,7 +2275,7 @@ export default function App() {
               onClick={() => changeTimelineMode('timing')}
               disabled={!file}
             >
-              Lyrics & chord timing
+              {p.subtitleMode === 'text' ? 'Subtitle timing' : 'Lyrics & chord timing'}
             </Button>
             <span>
               {timelineMode === 'timing'

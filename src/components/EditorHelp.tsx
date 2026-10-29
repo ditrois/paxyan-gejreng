@@ -7,10 +7,13 @@ export function EditorHelp() {
       </p>
       <h3>Lyrics and timing</h3>
       <p>
-        Paste your chord sheet with chords above the lyrics. Spaces, blank lines and chord rows stay
-        as written in the text and import review. Bracketed chords, such as
-        <code> [Am]Aku [G]bernyanyi</code>, also work. Use a chord-only line for instrumental
-        sections. New timings are estimates: review every line before exporting.
+        Plain text is the default: two chord/lyric pairs stay in one four-row subtitle. Spaces,
+        indentation and chord rows stay together in the multiline editor, preview and export, with
+        one start/end interval for the whole block. Blank lines separate blocks; headings and a
+        final incomplete block remain shorter. A fixed-width font preserves columns. Existing
+        projects keep their saved format. To change one, select Plain text and Apply lyrics; this
+        regroups the source sheet and resets its timing estimates as one undoable change. Separate
+        chord events remain available for older projects. New timings always need review.
       </p>
       <p>
         Auto-sync downloads a multilingual model and runtime on first use (about 70 MB total). It

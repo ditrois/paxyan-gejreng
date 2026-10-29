@@ -36,14 +36,14 @@ export function reconcileCues(before: Cue[], after: Cue[]) {
   for (let i = before.length - 1; i >= 0; i--)
     for (let j = after.length - 1; j >= 0; j--)
       grid[i][j] =
-        before[i].text === after[j].text
+        before[i].text === after[j].text && !!before[i].textBlock === !!after[j].textBlock
           ? 1 + grid[i + 1][j + 1]
           : Math.max(grid[i + 1][j], grid[i][j + 1]);
   const matches = new Map<number, Cue>();
   let i = 0,
     j = 0;
   while (i < before.length && j < after.length) {
-    if (before[i].text === after[j].text) {
+    if (before[i].text === after[j].text && !!before[i].textBlock === !!after[j].textBlock) {
       matches.set(j, before[i]);
       i++;
       j++;

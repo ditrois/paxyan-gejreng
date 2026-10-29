@@ -43,6 +43,14 @@ export function shiftCues(cues: Cue[], delta: number, sourceDuration: number) {
 }
 export function splitCue(cue: Cue, at: number): [Cue, Cue] | null {
   if (at <= cue.start + MIN_CUE || at >= cue.end - MIN_CUE) return null;
+  if (cue.textBlock) {
+    const lines = cue.text.split('\n');
+    if (lines.length !== 4) return null;
+    return [
+      manual({ ...cue, text: lines.slice(0, 2).join('\n'), end: at }),
+      manual({ ...cue, id: id(), text: lines.slice(2).join('\n'), start: at }),
+    ];
+  }
   const chars = Array.from(cue.text);
   const target = Math.round(((at - cue.start) / (cue.end - cue.start)) * chars.length);
   const spaces = chars
@@ -68,6 +76,17 @@ export function splitCue(cue: Cue, at: number): [Cue, Cue] | null {
   ];
 }
 export function mergeCues(a: Cue, b: Cue): Cue {
+  if (a.textBlock || b.textBlock) {
+    if (!a.textBlock || !b.textBlock || (a.text + '\n' + b.text).split('\n').length > 4)
+      throw new Error('Keep plain subtitles to four text rows. Split a block before merging.');
+    return manual({
+      ...a,
+      text: a.text + '\n' + b.text,
+      start: Math.min(a.start, b.start),
+      end: Math.max(a.end, b.end),
+      chords: [],
+    });
+  }
   const join = a.text && b.text ? ' ' : '';
   const offset = Array.from(a.text + join).length;
   return manual({

@@ -1,16 +1,19 @@
 import regular from '@fontsource/noto-sans/files/noto-sans-latin-600-normal.woff2?url';
 import bold from '@fontsource/noto-sans/files/noto-sans-latin-700-normal.woff2?url';
+import mono from '@fontsource/noto-sans-mono/files/noto-sans-mono-latin-600-normal.woff2?url';
 
 export const CANVAS_FONT = '"Chordcut Sans", Arial, sans-serif';
+export const TEXT_FONT = '"Chordcut Mono", monospace';
 let loading: Promise<void> | undefined;
 export function loadFonts() {
   return (loading ??= (async () => {
     const fonts =
       (globalThis as unknown as { fonts?: FontFaceSet; document?: Document }).document?.fonts ??
       (globalThis as unknown as { fonts: FontFaceSet }).fonts;
-    for (const [url, weight] of [
-      [regular, '600'],
-      [bold, '700'],
+    for (const [url, weight, family] of [
+      [regular, '600', 'Chordcut Sans'],
+      [bold, '700', 'Chordcut Sans'],
+      [mono, '600', 'Chordcut Mono'],
     ]) {
       const absolute = new URL(url, self.location.href).href;
       let cache: Cache | undefined;
@@ -23,7 +26,7 @@ export function loadFonts() {
       if (!response.ok)
         throw new Error('The display font could not load. Reconnect once before exporting.');
       await cache?.put(absolute, response.clone()).catch(() => {});
-      const face = new FontFace('Chordcut Sans', await response.arrayBuffer(), { weight });
+      const face = new FontFace(family, await response.arrayBuffer(), { weight });
       fonts.add(await face.load());
     }
   })().catch((error) => {
