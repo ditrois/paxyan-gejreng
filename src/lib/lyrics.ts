@@ -27,10 +27,9 @@ export function parseTextSubtitles(raw: string, seconds: number): LyricImport {
     rows = [];
   };
   for (const line of raw.split(/\r\n|\r|\n/)) {
-    if (!line.trim()) {
-      flush();
-      continue;
-    }
+    // Paragraph spacing belongs to the unchanged source sheet, not to the
+    // subtitle row budget. A blank between pairs must not create a one-pair cue.
+    if (!line.trim()) continue;
     // Keep standalone section/instrumental headings as text without consuming
     // a row from the following two chord/lyric pairs. Never expand repeats.
     if (

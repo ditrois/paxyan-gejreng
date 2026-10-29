@@ -31,6 +31,16 @@ describe('plain text subtitle blocks', () => {
     expect(cue).toEqual(original);
     expect(layout.box.y).toBeGreaterThan(0);
   });
+  it('keeps two pairs together across blank, nonbreaking-space and CRLF separators', () => {
+    const raw =
+      'C                 G\r\nFirst words\r\n\u00a0\r\n\r\nAm                F\r\nNext words\r\n\r\nF C\r\nLast words';
+    const result = parseTextSubtitles(raw, 6);
+    expect(result.sourceText).toBe(raw);
+    expect(result.cues.map((c) => c.text)).toEqual([
+      'C                 G\nFirst words\nAm                F\nNext words',
+      'F C\nLast words',
+    ]);
+  });
   it('aligns whole blocks against spoken words without replacing text or creating chord events', () => {
     const cue = parseTextSubtitles('C G\nFirst words\nAm Em\nLast words', 6).cues[0];
     const result = alignWords(

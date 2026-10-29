@@ -9,10 +9,11 @@ export function EditorHelp() {
       <p>
         Each subtitle keeps two chord/lyric pairs together as one four-row text block, with one
         start/end interval. Spaces and indentation stay together in preview and export. Blank lines
-        separate blocks; headings and final incomplete blocks remain shorter. Older projects open as
-        text blocks automatically. Their complete original is kept as a downloadable backup.
-        Matching outer timings are carried over and marked for review. There is no separate chord
-        editor or format selection. Apply lyrics updates blocks directly.
+        stay in your source sheet without ending a subtitle early; headings and final incomplete
+        blocks remain shorter. Older projects open as text blocks automatically. Their complete
+        original is kept as a downloadable backup. Matching outer timings are carried over and
+        marked for review. There is no separate chord editor or format selection. Apply lyrics
+        updates blocks directly.
       </p>
       <p>
         Auto-sync downloads a multilingual model and runtime on first use (about 70 MB total). It

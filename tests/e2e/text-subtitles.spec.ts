@@ -11,7 +11,14 @@ test('plain four-row text blocks stay together in editor, JSON, recovery and off
   const first =
     'C\u00a0                G\nFirst lyric row\nAm                 Em\nSecond lyric row';
   const second = 'F                  C\nThird lyric row\nDm                 G\nFourth lyric row';
-  const raw = first + '\n\n' + second;
+  // A pasted sheet may put a blank between every pair. Preview/export still
+  // need two complete pairs, while the source/JSON retain every blank.
+  const raw = [first, second]
+    .map(
+      (block) =>
+        block.split('\n').slice(0, 2).join('\n') + '\n\n' + block.split('\n').slice(2).join('\n'),
+    )
+    .join('\n\n');
   await page.addInitScript(() => {
     Object.defineProperty(window, 'showSaveFilePicker', { value: undefined });
     indexedDB.open = () => {

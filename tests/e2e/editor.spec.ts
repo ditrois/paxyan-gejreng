@@ -32,7 +32,9 @@ test('local import, cue correction, edits, JSON round-trip and offline video exp
   await expect(page.getByText('Video opened.', { exact: false })).toBeVisible({ timeout: 30000 });
   await page
     .getByLabel('Lyrics with chords')
-    .fill('A little light\n\nAcross the water\n\nBring us home');
+    .fill(
+      'C G\nA little light\nAm F\nAcross the water\n\nF C\nBring us home\nDm G\nWith every note\n\nC G\nOne more verse\nF C\nAnd one last song',
+    );
   await page.getByRole('button', { name: 'Apply lyrics', exact: true }).click();
   await expect(page.locator('.cue-card')).toHaveCount(3);
   await page.locator('.cue-card summary').first().click();
