@@ -13,7 +13,6 @@ import {
 import { Button } from './ui/button';
 import { useEditor } from '../lib/store';
 import {
-  clipSegments,
   cuesForSegments,
   MIN_CLIP,
   OUTPUT_FPS,
@@ -21,7 +20,13 @@ import {
   trimClip,
   type Segment,
 } from '../lib/clips';
-import { duration, type Clip, type Project } from '../lib/project';
+import {
+  editedSegments,
+  introDuration,
+  outputDuration,
+  type Clip,
+  type Project,
+} from '../lib/project';
 
 interface Props {
   project: Project;
@@ -91,6 +96,7 @@ function Waveform({
       while (index < segments.length && segments[index].outputEnd <= time) index++;
       const segment = segments[index];
       if (!segment) break;
+      if (time < segment.outputStart) continue;
       const at = segment.clip.start + time - segment.outputStart;
       const first = Math.floor((at / sourceDuration) * peaks.length);
       const last = Math.max(
@@ -139,10 +145,11 @@ export function ClipTimeline({
   const drag = useRef<Drag | null>(null);
   const animation = useRef(0);
   const suppressClick = useRef(false);
-  const total = duration(project.clips);
+  const total = outputDuration(project);
+  const offset = introDuration(project);
   const scale = view?.scale ?? Math.max(width / (total || 1), 24) * zoom;
   const contentWidth = Math.max(width, Math.max(total, view?.seconds ?? 0) * scale);
-  const segments = useMemo(() => clipSegments(project.clips), [project.clips]);
+  const segments = useMemo(() => editedSegments(project), [project.clips, offset]);
   const instances = useMemo(
     () =>
       cuesForSegments(
@@ -251,12 +258,12 @@ export function ClipTimeline({
       scroll: scroller.current!.scrollLeft,
       scale,
       clip: fresh,
-      segments: clipSegments(current.clips),
+      segments: editedSegments(current),
       edge,
       moved: false,
       destination: current.clips.findIndex((c) => c.id === clip.id),
     };
-    setView({ id: clip.id, scale, seconds: duration(current.clips), delta: 0, gap: 0, edge });
+    setView({ id: clip.id, scale, seconds: outputDuration(current), delta: 0, gap: 0, edge });
     event.currentTarget.setPointerCapture(event.pointerId);
     const pan = () => {
       const node = scroller.current;
@@ -454,6 +461,21 @@ export function ClipTimeline({
               })}
             </button>
             <div className="clip-video-track">
+              {offset > 0 && (
+                <button
+                  className="clip-intro"
+                  aria-label="Preview 10-second intro"
+                  style={{ left: 0, width: offset * scale }}
+                  disabled={disabled}
+                  onClick={() => {
+                    onEditStart();
+                    onSeek(0);
+                  }}
+                >
+                  <strong>Intro · 10s</strong>
+                  <small>Song title · artist · Tutorial Gitar</small>
+                </button>
+              )}
               <Waveform
                 segments={segments}
                 peaks={peaks}

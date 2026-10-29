@@ -44,11 +44,13 @@ export const projectSchema = z
     song: z
       .object({
         title: z.string().max(160),
+        artist: z.string().max(160).default(''),
         key: z.string().max(40),
         capo: z.number().int().min(0).max(24),
         show: z.boolean(),
       })
-      .default({ title: '', key: '', capo: 0, show: true }),
+      .default({ title: '', artist: '', key: '', capo: 0, show: true }),
+    intro: z.object({ enabled: z.boolean() }).default({ enabled: false }),
     source: z
       .object({
         name: z.string().max(500),
@@ -139,7 +141,8 @@ export function newProject(): Project {
     id: id(),
     name: 'Untitled session',
     revision: 0,
-    song: { title: '', key: '', capo: 0, show: true },
+    song: { title: '', artist: '', key: '', capo: 0, show: true },
+    intro: { enabled: false },
     source: null,
     lyrics: '',
     subtitleMode: 'text',
@@ -162,6 +165,19 @@ export function newProject(): Project {
   };
 }
 export const duration = (clips: Clip[]) => clips.reduce((sum, c) => sum + (c.end - c.start), 0);
+export const INTRO_SECONDS = 10;
+export const introDuration = (p: Pick<Project, 'intro' | 'clips'>) =>
+  p.intro.enabled && p.clips.length ? INTRO_SECONDS : 0;
+export const outputDuration = (p: Pick<Project, 'intro' | 'clips'>) =>
+  introDuration(p) + duration(p.clips);
+export const editedSegments = (p: Pick<Project, 'intro' | 'clips'>) =>
+  clipSegments(p.clips).map((s) => ({
+    ...s,
+    outputStart: s.outputStart + introDuration(p),
+    outputEnd: s.outputEnd + introDuration(p),
+  }));
+export const introFrameTime = (seconds: number) =>
+  seconds > 20 ? 20 : Math.max(0, seconds - 0.001);
 export function locate(clips: Clip[], outputTime: number) {
   for (const { clip, index, length, outputStart, outputEnd } of clipSegments(clips)) {
     // Fractional source subtraction may put an exact cut a few ULPs after its output time.
@@ -200,6 +216,8 @@ export function dimensions(p: Project) {
   return { width: Math.round((height * ratio) / 2) * 2, height };
 }
 export function gainAt(p: Project, t: number) {
+  t -= introDuration(p);
+  if (t < 0) return 0;
   const total = duration(p.clips);
   return p.audio.muted
     ? 0

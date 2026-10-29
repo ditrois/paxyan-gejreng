@@ -560,6 +560,28 @@ h1 span {
   justify-content: center;
   min-height: 0;
 }
+.clip-intro {
+  position: absolute;
+  top: 0;
+  height: 62px;
+  z-index: 2;
+  border: 1px solid #a4ca79;
+  background: #28351f;
+  color: #e3eadc;
+  border-radius: 5px;
+  padding: 8px;
+  text-align: left;
+  overflow: hidden;
+}
+.clip-intro strong,
+.clip-intro small {
+  display: block;
+  white-space: nowrap;
+}
+.clip-intro small {
+  font-size: 10px;
+  margin-top: 5px;
+}
 .video-stage {
   width: 100%;
   max-width: 100%;

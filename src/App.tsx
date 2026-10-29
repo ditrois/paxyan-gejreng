@@ -46,6 +46,9 @@ import {
   formatTime,
   gainAt,
   id,
+  introDuration,
+  introFrameTime,
+  outputDuration,
   locate,
   newProject,
   projectSchema,
@@ -58,6 +61,7 @@ import { example, parseTextSubtitles, type LyricImport } from './lib/lyrics';
 import { editCueText, reconcileCues } from './lib/lyric-edit';
 import { originalProject } from './lib/plain-project';
 import { drawOverlay, layoutFor } from './lib/draw';
+import { drawIntro } from './lib/intro';
 import { loadFonts } from './lib/fonts';
 import { EditorHelp } from './components/EditorHelp';
 import { LocalLibrary } from './components/LocalLibrary';
@@ -191,6 +195,8 @@ export default function App() {
   const [lastOutput, setLastOutput] = useState<{ file: File; name: string } | null>(null);
   const video = useRef<HTMLVideoElement>(null);
   const overlay = useRef<HTMLCanvasElement>(null);
+  const introImage = useRef<HTMLImageElement | null>(null);
+  const introClock = useRef<{ start: number; at: number } | null>(null);
   const sourcePicker = useRef<HTMLInputElement>(null);
   const projectPicker = useRef<HTMLInputElement>(null);
   const workerRef = useRef<Worker | null>(null);
@@ -222,11 +228,13 @@ export default function App() {
     gain: GainNode;
     element: HTMLVideoElement;
   } | null>(null);
-  const total = duration(p.clips);
+  const offset = introDuration(p);
+  const total = outputDuration(p);
   const clipsKey = JSON.stringify(p.clips);
   const playbackDuration = timelineMode === 'timing' ? (p.source?.duration ?? 0) : total;
-  const hit = locate(p.clips, time);
-  const sourceTime = timelineMode === 'timing' ? time : (hit?.sourceTime ?? 0);
+  const hit = locate(p.clips, Math.max(0, time - offset));
+  const showingIntro = timelineMode === 'edit' && time < offset;
+  const sourceTime = timelineMode === 'timing' ? time : showingIntro ? -1 : (hit?.sourceTime ?? 0);
   const size = dimensions(p);
   const pendingText = draft !== p.lyrics || (!!p.lyrics.trim() && !p.cues.length);
   const notice = useCallback((s: string) => setToast(s), []);
@@ -347,6 +355,20 @@ export default function App() {
     return () => URL.revokeObjectURL(next);
   }, [file]);
   useEffect(() => {
+    introImage.current = null;
+    if (!info?.introFrame) return;
+    const image = new Image();
+    let active = true;
+    image.onload = () => {
+      if (active) introImage.current = image;
+    };
+    image.src = info.introFrame;
+    return () => {
+      active = false;
+      introImage.current = null;
+    };
+  }, [info?.introFrame]);
+  useEffect(() => {
     if (!toast) return;
     const timer = setTimeout(() => setToast(''), 8000);
     return () => clearTimeout(timer);
@@ -399,37 +421,57 @@ export default function App() {
     };
   }, [showExport, p, file, info, notice]);
 
+  function pausePlayback() {
+    introClock.current = null;
+    video.current?.pause();
+    setPlaying(false);
+  }
   const seek = useCallback((t: number) => {
     const project = projectRef.current;
     const sourceMode = modeRef.current === 'timing';
+    const offset = sourceMode ? 0 : introDuration(project);
+    const wasIntroPlaying = !!introClock.current;
+    const wasPlaying = wasIntroPlaying || (!!video.current && !video.current.paused);
+    introClock.current = null;
     const next = Math.max(
       0,
-      Math.min(sourceMode ? (project.source?.duration ?? 0) : duration(project.clips), t),
+      Math.min(sourceMode ? (project.source?.duration ?? 0) : outputDuration(project), t),
     );
-    const location = locate(project.clips, next);
+    const location = locate(project.clips, Math.max(0, next - offset));
     setTime(next);
     timeRef.current = next;
-    if (video.current && sourceMode) video.current.currentTime = next;
-    else if (video.current && location) {
+    if (video.current && !sourceMode && next < offset) {
+      if (wasPlaying) introClock.current = { start: performance.now(), at: next };
+      video.current.pause();
+      video.current.currentTime = introFrameTime(project.source?.duration ?? 0);
+      setPlaying(wasPlaying);
+    } else if (video.current && sourceMode) {
+      video.current.currentTime = next;
+    } else if (video.current && location) {
       playingClip.current = location.index;
       video.current.currentTime = Math.min(location.sourceTime, lastClipSample(location.clip));
+      if (wasIntroPlaying) void video.current.play().catch(() => setPlaying(false));
     } else if (video.current) {
       video.current.pause();
       video.current.currentTime = 0;
     }
   }, []);
   function changeTimelineMode(mode: 'edit' | 'timing') {
-    const currentSource = video.current?.currentTime ?? sourceTime;
+    const project = projectRef.current;
+    const inIntro = modeRef.current === 'edit' && timeRef.current < introDuration(project);
+    const currentSource = inIntro ? 0 : (video.current?.currentTime ?? sourceTime);
+    pausePlayback();
     modeRef.current = mode;
     setTimelineMode(mode);
-    if (mode === 'timing' && !selectedCue) setSelectedCue(projectRef.current.cues[0]?.id ?? null);
+    if (mode === 'timing' && !selectedCue) setSelectedCue(project.cues[0]?.id ?? null);
     seek(
       mode === 'timing'
         ? currentSource
-        : outputTimeForSource(projectRef.current.clips, currentSource),
+        : introDuration(project) + outputTimeForSource(project.clips, currentSource),
     );
   }
   useEffect(() => {
+    pausePlayback();
     seek(Math.min(timeRef.current, playbackDuration));
   }, [clipsKey, playbackDuration, seek]);
   useEffect(() => {
@@ -438,12 +480,26 @@ export default function App() {
     let frame = 0;
     const tick = () => {
       const current = projectRef.current;
+      const offset = introDuration(current);
       const clip = current.clips[playingClip.current];
-      if (!element.paused && modeRef.current === 'timing') {
+      if (introClock.current) {
+        const next = introClock.current.at + (performance.now() - introClock.current.start) / 1000;
+        if (modeRef.current !== 'edit' || !offset) {
+          introClock.current = null;
+          setPlaying(false);
+        } else if (next >= offset) {
+          introClock.current = null;
+          seek(offset);
+          void element.play().catch(() => setPlaying(false));
+        } else {
+          timeRef.current = next;
+          setTime(next);
+        }
+      } else if (!element.paused && modeRef.current === 'timing') {
         timeRef.current = element.currentTime;
         setTime(timeRef.current);
       } else if (!element.paused && clip) {
-        const before = duration(current.clips.slice(0, playingClip.current));
+        const before = offset + duration(current.clips.slice(0, playingClip.current));
         if (element.currentTime >= clip.end - 0.001 || element.ended) {
           const next = current.clips[playingClip.current + 1];
           if (next) {
@@ -452,7 +508,7 @@ export default function App() {
             void element.play().catch(() => {});
           } else {
             element.pause();
-            timeRef.current = duration(current.clips);
+            timeRef.current = outputDuration(current);
             setTime(timeRef.current);
             element.currentTime = lastClipSample(clip);
           }
@@ -465,7 +521,18 @@ export default function App() {
       if (ctx) {
         const d = dimensions(current);
         ctx.clearRect(0, 0, d.width, d.height);
-        if (fontsLoaded.current && (modeRef.current === 'timing' || current.clips.length))
+        if (fontsLoaded.current && modeRef.current === 'edit' && timeRef.current < offset) {
+          const image = introImage.current;
+          drawIntro(
+            ctx,
+            current,
+            image,
+            image?.naturalWidth ?? 0,
+            image?.naturalHeight ?? 0,
+            d.width,
+            d.height,
+          );
+        } else if (fontsLoaded.current && (modeRef.current === 'timing' || current.clips.length))
           drawOverlay(ctx, current, element.currentTime, d.width, d.height);
       }
       const gain =
@@ -485,10 +552,14 @@ export default function App() {
     };
     frame = requestAnimationFrame(tick);
     return () => cancelAnimationFrame(frame);
-  }, [url]);
+  }, [url, seek]);
   const play = useCallback(() => {
     if (!video.current || !file || (modeRef.current === 'edit' && !projectRef.current.clips.length))
       return;
+    if (introClock.current) {
+      pausePlayback();
+      return;
+    }
     if (audioGraph.current?.element !== video.current) {
       void audioGraph.current?.context.close();
       const context = new AudioContext();
@@ -499,13 +570,17 @@ export default function App() {
     }
     void audioGraph.current.context.resume();
     if (video.current.paused) {
+      const project = projectRef.current;
       const length =
-        modeRef.current === 'timing'
-          ? (projectRef.current.source?.duration ?? 0)
-          : duration(projectRef.current.clips);
+        modeRef.current === 'timing' ? (project.source?.duration ?? 0) : outputDuration(project);
       if (timeRef.current >= length - 0.02) seek(0);
+      if (modeRef.current === 'edit' && timeRef.current < introDuration(project)) {
+        introClock.current = { start: performance.now(), at: timeRef.current };
+        setPlaying(true);
+        return;
+      }
       void video.current.play().catch((e) => notice(explain(e)));
-    } else video.current.pause();
+    } else pausePlayback();
   }, [file, notice, seek]);
   useEffect(() => {
     const keys = (e: KeyboardEvent) => {
@@ -815,7 +890,7 @@ export default function App() {
       )
         return;
       if (activeJob.current) finishWorker('canceled');
-      video.current?.pause();
+      pausePlayback();
       setFile(null);
       setInfo(null);
       setTime(0);
@@ -844,7 +919,7 @@ export default function App() {
     const run = beginJob('align', 'Preparing local timing');
     if (!run) return;
     const snapshot = structuredClone(useEditor.getState().project);
-    video.current?.pause();
+    pausePlayback();
     setShowAlign(false);
     let worker: Worker;
     try {
@@ -922,6 +997,14 @@ export default function App() {
   }
   async function startExport() {
     if (!file || !support?.[format]) return;
+    if (p.intro.enabled && (!p.song.title.trim() || !p.song.artist.trim())) {
+      notice('Enter the song title and artist in Style before exporting the intro.');
+      return;
+    }
+    if (outputDuration(p) > 600) {
+      notice('Keep the complete output, including its intro, within 10 minutes.');
+      return;
+    }
     const run = beginJob('export', 'Choose an export destination', format);
     if (!run) return;
     const snapshot = structuredClone(useEditor.getState().project);
@@ -951,7 +1034,7 @@ export default function App() {
             'Browser-download export needs local file storage. Choose a file destination or use supported desktop Chrome/Edge.',
           );
         const budget = await storageBudget(
-          duration(snapshot.clips),
+          outputDuration(snapshot),
           { small: 2_128_000, balanced: 4_128_000, high: 8_128_000 }[snapshot.exportQuality],
         );
         if (budget.available !== null && budget.available < budget.estimatedBytes)
@@ -961,7 +1044,7 @@ export default function App() {
       }
       if (activeJob.current?.context.jobId !== run.context.jobId) return;
       setShowExport(false);
-      video.current?.pause();
+      pausePlayback();
       const worker = mediaWorker();
       workerRef.current = worker;
       progressJob({
@@ -1117,7 +1200,7 @@ export default function App() {
   );
   const clip = p.clips[selected];
   function pauseClipEdit() {
-    video.current?.pause();
+    pausePlayback();
   }
   function selectClip(clipId: string, seekToStart: boolean) {
     setSelectedClip(clipId);
@@ -1125,14 +1208,18 @@ export default function App() {
     if (seekToStart) {
       const clips = useEditor.getState().project.clips;
       const index = clips.findIndex((c) => c.id === clipId);
-      if (index >= 0) seek(duration(clips.slice(0, index)));
+      if (index >= 0) seek(introDuration(projectRef.current) + duration(clips.slice(0, index)));
     }
   }
   function splitVideo() {
     if (job || modeRef.current !== 'edit' || p.clips.length >= 500) return;
+    if (timeRef.current < introDuration(p)) {
+      notice('The intro is fixed at 10 seconds. Seek into the video to split a clip.');
+      return;
+    }
     pauseClipEdit();
     edit((next) => {
-      next.clips = splitAt(next.clips, timeRef.current);
+      next.clips = splitAt(next.clips, timeRef.current - introDuration(next));
     });
   }
   function deleteClip() {
@@ -1315,7 +1402,7 @@ export default function App() {
                       'Start a fresh project? Save a JSON backup first if you need the current session.',
                     )
                   ) {
-                    video.current?.pause();
+                    pausePlayback();
                     replace(newProject());
                     setFile(null);
                     setInfo(null);
@@ -1557,12 +1644,18 @@ export default function App() {
             {tab === 'style' && (
               <>
                 <Section title="Song details">
-                  {(['title', 'key'] as const).map((field) => (
+                  {(['title', 'artist', 'key'] as const).map((field) => (
                     <label className="field" key={field}>
-                      {field === 'title' ? 'Title' : 'Key'}
+                      {field === 'title' ? 'Title' : field === 'artist' ? 'Artist' : 'Key'}
                       <HistoryInput
-                        aria-label={field === 'title' ? 'Song title' : 'Song key'}
-                        maxLength={field === 'title' ? 160 : 40}
+                        aria-label={
+                          field === 'title'
+                            ? 'Song title'
+                            : field === 'artist'
+                              ? 'Song artist'
+                              : 'Song key'
+                        }
+                        maxLength={field === 'key' ? 40 : 160}
                         value={p.song[field]}
                         onChange={(event) =>
                           edit((next) => {
@@ -1596,6 +1689,54 @@ export default function App() {
                     />
                     Show title, key and capo
                   </label>
+                </Section>
+                <Section title="Tutorial intro" hint="10 SECONDS">
+                  <label className="check-field">
+                    <HistoryInput
+                      type="checkbox"
+                      aria-label="Add 10-second intro"
+                      checked={p.intro.enabled}
+                      onChange={(event) => {
+                        pausePlayback();
+                        edit((next) => {
+                          next.intro.enabled = event.target.checked;
+                        });
+                        modeRef.current = 'edit';
+                        setTimelineMode('edit');
+                        timeRef.current = 0;
+                        setTime(0);
+                      }}
+                    />
+                    Add a 10-second intro
+                  </label>
+                  <p className="muted small">
+                    Song title, artist and “Tutorial Gitar” over a still from the original video at
+                    00:20. The intro is silent.
+                  </p>
+                  {p.source && p.source.duration <= 20 && (
+                    <p className="muted small">
+                      This video ends at or before 00:20. The intro uses its last available frame.
+                    </p>
+                  )}
+                  {p.intro.enabled && (!p.song.title.trim() || !p.song.artist.trim()) && (
+                    <p className="subtle-warning">
+                      Enter the song title and artist above to complete your intro.
+                    </p>
+                  )}
+                  {p.intro.enabled && (
+                    <Button
+                      size="small"
+                      disabled={!file || !!job}
+                      onClick={() => {
+                        pausePlayback();
+                        modeRef.current = 'edit';
+                        setTimelineMode('edit');
+                        seek(0);
+                      }}
+                    >
+                      Preview intro
+                    </Button>
+                  )}
                 </Section>
                 <Section title="Make it yours">
                   <div className="preset-grid">
@@ -2021,7 +2162,11 @@ export default function App() {
             <div className="preview-toolbar">
               <span>
                 <span className="live-dot" />
-                {timelineMode === 'timing' ? 'SOURCE TIMING PREVIEW' : 'EDITED PREVIEW'}
+                {timelineMode === 'timing'
+                  ? 'SOURCE TIMING PREVIEW'
+                  : showingIntro
+                    ? 'INTRO PREVIEW · 10 SECONDS'
+                    : 'EDITED PREVIEW'}
               </span>
               <div>
                 <span>{p.aspect}</span>
@@ -2057,7 +2202,9 @@ export default function App() {
                       style={previewFrame(p, size.width, size.height)}
                       onLoadedMetadata={() => seek(timeRef.current)}
                       onPlay={() => setPlaying(true)}
-                      onPause={() => setPlaying(false)}
+                      onPause={() => {
+                        if (!introClock.current) setPlaying(false);
+                      }}
                       onEnded={() => {
                         if (modeRef.current === 'timing') {
                           seek(projectRef.current.source?.duration ?? 0);
@@ -2068,7 +2215,7 @@ export default function App() {
                           playingClip.current++;
                           video.current.currentTime = next.start;
                           void video.current.play();
-                        } else seek(duration(projectRef.current.clips));
+                        } else seek(outputDuration(projectRef.current));
                       }}
                     />
                     <canvas ref={overlay} width={size.width} height={size.height} />
@@ -2207,7 +2354,7 @@ export default function App() {
               disabled={!file || !!job}
               onSeek={seek}
               onSelect={(cueId) => {
-                video.current?.pause();
+                pausePlayback();
                 setSelectedCue(cueId);
                 setTapDone(false);
                 setTab('lyrics');
@@ -2418,11 +2565,26 @@ export default function App() {
               Some lyric cues still use estimated timing. Review playback before your final export.
             </p>
           )}
+          {p.intro.enabled && (!p.song.title.trim() || !p.song.artist.trim()) && (
+            <p className="subtle-warning">
+              Enter the song title and artist in Style before exporting the intro.
+            </p>
+          )}
+          {total > 600 && (
+            <p className="subtle-warning">
+              Keep the complete output, including its intro, within 10 minutes.
+            </p>
+          )}
           <div className="modal-actions">
             <Button onClick={() => setShowExport(false)}>Back to editing</Button>
             <Button
               variant="primary"
-              disabled={!!job || !support?.[format]}
+              disabled={
+                !!job ||
+                !support?.[format] ||
+                total > 600 ||
+                (p.intro.enabled && (!p.song.title.trim() || !p.song.artist.trim()))
+              }
               onClick={() => void startExport()}
             >
               <Download size={15} />
