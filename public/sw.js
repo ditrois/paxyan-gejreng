@@ -35,9 +35,20 @@ self.addEventListener('fetch', (event) => {
     // Serve a coherent immutable shell until the next normal activation. A new
     // page cannot accidentally save a different build's index into this cache.
     event.respondWith(
-      caches
-        .open(CACHE)
-        .then(async (cache) => (await cache.match('/index.html')) || fetch(request)),
+      caches.open(CACHE).then(async (cache) => {
+        const cached = await cache.match('/index.html');
+        if (!cached) return fetch(request);
+        // Static hosts may canonicalize /index.html to /. Navigation requests
+        // reject a cached redirected response (ERR_FAILED), even while online.
+        // Keep the cached bytes/policies, without forwarding its redirect flag.
+        return cached.redirected
+          ? new Response(cached.body, {
+              status: cached.status,
+              statusText: cached.statusText,
+              headers: cached.headers,
+            })
+          : cached;
+      }),
     );
   } else if (PRECACHE.includes(url.pathname)) {
     event.respondWith(

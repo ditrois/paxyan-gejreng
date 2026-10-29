@@ -44,6 +44,8 @@ All individual assets are below 25 MiB. The 26.9 MB ONNX binary is split into tw
 
 The build emits an asset manifest and shell hash. Installation precaches all small JS/worker/font/license assets; optional model/runtime files use separate caches. The service worker never calls `skipWaiting` or reloads a working editor. Each active build serves its own immutable cached index/assets. Close all editor tabs after saving JSON to allow a waiting update to activate. The current and preceding shell caches are retained; browser eviction can still remove them.
 
+The shell identity includes the service-worker template as well as its assets. Hosts that redirect `/index.html` to `/` produce a redirected cached response; navigation responses are reconstructed with the same cached bytes/status/headers so the browser accepts online/offline reloads. The browser update/rollback fixture reproduces this canonical redirect and checks both reload paths.
+
 To roll back, select the exact preceding **archive-backed** saved Site version and deploy it to the same private Site. Do not rebuild an old commit with changed dependency inputs, create another Site, change access, or upload user media. Confirm the native terminal result and record its version/source SHA. Save JSON/close all tabs before checking the rolled-back build so an active old worker is not mistaken for a deployment failure. Re-deploy the desired saved version to roll forward. Keep the last known-good archive and `npm` lockfile.
 
 ## Release checklist
