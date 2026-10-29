@@ -63,3 +63,5 @@ The report contains:
 ## Acceptance record
 
 Collect at least three representative real tutorial cases covering English and Indonesian singing with guitar, repeats, intros and instrumental material. Record browser/version, OS, physical device/RAM/GPU, annotation convention/review, licensing, cold/offline inference, download/cache size, peak-memory method, line errors, correction effort and actual preview/export feedback. Use the separate export benchmark for export-resource measurements. Do not average away a failing language/material/device: report per-case results and supported/degraded cases before considering #3/#9/#21/#23 complete. Keep raw media, references and project files out of Git and public issue attachments unless sharing is authorized.
+
+The editor now has only plain text subtitle blocks. References for new runs describe each complete block (up to four rows) and its outer start/end boundaries, not separate chord events. Old project data is archived automatically when opened; the original can be downloaded for historical analysis. A current reference must match the exact text-block sequence produced by the editor.

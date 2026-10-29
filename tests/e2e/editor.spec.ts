@@ -1,4 +1,3 @@
-import { useChordEvents } from './legacy-subtitles';
 import { expect, test } from '@playwright/test';
 import { readFile } from 'node:fs/promises';
 import { execFileSync } from 'node:child_process';
@@ -31,16 +30,15 @@ test('local import, cue correction, edits, JSON round-trip and offline video exp
   });
   await page.getByTestId('video-input').setInputFiles(source);
   await expect(page.getByText('Video opened.', { exact: false })).toBeVisible({ timeout: 30000 });
-  await useChordEvents(page);
   await page
     .getByLabel('Lyrics with chords')
-    .fill('[C]A little light\n[G]Across the water\n[Am]Bring us home');
+    .fill('A little light\n\nAcross the water\n\nBring us home');
   await page.getByRole('button', { name: 'Apply lyrics', exact: true }).click();
   await expect(page.locator('.cue-card')).toHaveCount(3);
   await page.locator('.cue-card summary').first().click();
-  await page.getByLabel('Line 1 start', { exact: true }).fill('0.25');
-  await page.getByLabel('Line 1 start', { exact: true }).press('Tab');
-  await expect(page.getByLabel('Line 1 start', { exact: true })).toHaveValue('0.25');
+  await page.getByLabel('Subtitle 1 start', { exact: true }).fill('0.25');
+  await page.getByLabel('Subtitle 1 start', { exact: true }).press('Tab');
+  await expect(page.getByLabel('Subtitle 1 start', { exact: true })).toHaveValue('0.25');
   await page.getByRole('tab', { name: 'Video', exact: true }).click();
   await page.getByRole('button', { name: '1:1', exact: true }).click();
   await page.getByLabel('Clip source start', { exact: true }).fill('0.5');

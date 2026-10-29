@@ -1,5 +1,6 @@
 import { create } from 'zustand';
 import { newProject, projectSchema, type Project } from './project';
+import { plainProject } from './plain-project';
 const content = (project: Project) => JSON.stringify({ ...project, revision: 0 });
 const stamped = (project: Project, revision: number) => ({ ...project, revision });
 
@@ -62,8 +63,9 @@ export const useEditor = create<EditorState>((set, get) => ({
         revision: s.revision + 1,
       };
     }),
-  replace: (project) =>
+  replace: (incoming) =>
     set((s) => {
+      const project = plainProject(incoming);
       const revision = Math.max(s.revision + 1, project.revision);
       return { project, past: [], future: [], gesture: null, revision };
     }),

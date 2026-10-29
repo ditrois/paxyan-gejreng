@@ -420,7 +420,7 @@ export function ClipTimeline({
       <div className="clip-grid">
         <div className="clip-labels">
           <span>VIDEO</span>
-          <span>LYRICS</span>
+          <span>SUBTITLES</span>
         </div>
         <div
           className="clip-scroll"

@@ -54,7 +54,7 @@ export function parseTextSubtitles(raw: string, seconds: number): LyricImport {
     subtitleMode: 'text',
     metadata: {},
     warnings: [],
-    review: true,
+    review: false,
     cues: blocks.map((text, i) => ({
       id: id(),
       text,
