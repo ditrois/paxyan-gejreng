@@ -70,6 +70,7 @@ try {
   });
   page.on('dialog', (d) => d.accept());
   await page.goto('http://127.0.0.1:4175');
+  await page.getByLabel('Subtitle format', { exact: true }).selectOption('chords');
   await page.evaluate(async () => {
     await navigator.serviceWorker.ready;
   });

@@ -423,6 +423,24 @@ h1 span {
 .lyric-input::placeholder {
   color: #7c8c6b;
 }
+.cue-summary > .text-subtitle-preview {
+  white-space: pre;
+  overflow: auto;
+  font:
+    12px/1.6 ui-monospace,
+    SFMono-Regular,
+    Consolas,
+    monospace;
+}
+.subtitle-text-input {
+  width: 100%;
+  font:
+    12px/1.6 ui-monospace,
+    SFMono-Regular,
+    Consolas,
+    monospace;
+  resize: vertical;
+}
 .input-hint {
   display: flex;
   align-items: center;

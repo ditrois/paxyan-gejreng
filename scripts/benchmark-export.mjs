@@ -104,6 +104,7 @@ try {
     };
   });
   await page.goto('http://127.0.0.1:4174');
+  await page.getByLabel('Subtitle format', { exact: true }).selectOption('chords');
   const inspectStart = Date.now();
   await page.getByTestId('video-input').setInputFiles(source);
   await expect(page.getByText('Video opened.', { exact: false })).toBeVisible({ timeout: 120_000 });

@@ -1,3 +1,4 @@
+import { useChordEvents } from './legacy-subtitles';
 import { expect, test, type Page, type Locator } from '@playwright/test';
 import { readFile, writeFile } from 'node:fs/promises';
 import { execFileSync } from 'node:child_process';
@@ -8,6 +9,7 @@ async function openTiming(page: Page, text = '[C]First words\n[G]Second words\n[
   await page.goto('/');
   await page.getByTestId('video-input').setInputFiles(fixture);
   await expect(page.getByText('Video opened.', { exact: false })).toBeVisible();
+  await useChordEvents(page);
   await page.getByLabel('Lyrics with chords').fill(text);
   await page.getByRole('button', { name: 'Apply lyrics', exact: true }).click();
   await page.getByRole('button', { name: 'Lyrics & chord timing', exact: true }).click();

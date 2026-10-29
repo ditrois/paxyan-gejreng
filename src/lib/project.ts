@@ -17,6 +17,7 @@ const cueSchema = z
   .object({
     id: z.string().max(100),
     text: z.string().max(4000),
+    textBlock: z.boolean().optional(),
     start: time,
     end: time,
     chords: z.array(chordSchema).max(200),
@@ -25,6 +26,10 @@ const cueSchema = z
     section: z.string().max(160).default(''),
   })
   .refine((c) => c.end > c.start, 'Cue end must follow its start')
+  .refine(
+    (c) => !c.textBlock || (!c.chords.length && c.text.split(/\r\n|\r|\n/).length <= 4),
+    'A plain subtitle has at most four text rows and no separate chord events',
+  )
   .refine(
     (c) => c.chords.every((ch) => ch.offset <= Array.from(c.text).length),
     'Chord anchor is outside the lyric',
@@ -57,6 +62,7 @@ export const projectSchema = z
       })
       .nullable(),
     lyrics: z.string().max(100_000),
+    subtitleMode: z.enum(['text', 'chords']).default('chords'),
     cues: z.array(cueSchema).max(1500),
     clips: z
       .array(
@@ -135,6 +141,7 @@ export function newProject(): Project {
     song: { title: '', key: '', capo: 0, show: true },
     source: null,
     lyrics: '',
+    subtitleMode: 'text',
     cues: [],
     clips: [],
     style: {

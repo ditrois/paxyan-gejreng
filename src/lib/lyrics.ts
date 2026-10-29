@@ -13,11 +13,63 @@ const chord =
 const isChord = (text: string) => chord.test(text.replaceAll('♯', '#').replaceAll('♭', 'b'));
 export interface LyricImport {
   sourceText: string;
+  subtitleMode?: Project['subtitleMode'];
   cues: Cue[];
   warnings: string[];
   metadata: Partial<Project['song']>;
   review: boolean;
 }
+export function parseTextSubtitles(raw: string, seconds: number): LyricImport {
+  const blocks: string[] = [];
+  let rows: string[] = [];
+  const flush = () => {
+    if (rows.length) blocks.push(rows.join('\n'));
+    rows = [];
+  };
+  for (const line of raw.split(/\r\n|\r|\n/)) {
+    if (!line.trim()) {
+      flush();
+      continue;
+    }
+    // Keep standalone section/instrumental headings as text without consuming
+    // a row from the following two chord/lyric pairs. Never expand repeats.
+    if (
+      /^\s*(?:(?:intro|outro|reff|chorus|verse|bridge)(?:\s+\d+)?\s*(?::.*)?|kembali ke reff)\s*$/i.test(
+        line,
+      )
+    ) {
+      flush();
+      blocks.push(line);
+      continue;
+    }
+    rows.push(line);
+    if (rows.length === 4) flush();
+  }
+  flush();
+  if (blocks.length > 1500 || blocks.some((text) => text.length > 4000))
+    throw new Error('Split long input into at most 1,500 subtitles of 4,000 characters each.');
+  const step = Math.max(0.01, seconds) / Math.max(1, blocks.length);
+  return {
+    sourceText: raw,
+    subtitleMode: 'text',
+    metadata: {},
+    warnings: [],
+    review: true,
+    cues: blocks.map((text, i) => ({
+      id: id(),
+      text,
+      textBlock: true,
+      chords: [],
+      section: '',
+      start: i * step,
+      end: (i + 1) * step,
+      timing: 'estimate',
+      confidence: 0,
+    })),
+  };
+}
+export const parseSubtitles = (raw: string, seconds: number, mode: Project['subtitleMode']) =>
+  mode === 'text' ? parseTextSubtitles(raw, seconds) : parseLyrics(raw, seconds);
 export function parseLyrics(raw: string, seconds: number): LyricImport {
   const lines = raw.replace(/\r/g, '').split('\n');
   const warnings: string[] = [],
@@ -143,7 +195,14 @@ export function parseLyrics(raw: string, seconds: number): LyricImport {
           step,
     })),
   }));
-  return { sourceText: raw, cues, warnings: [...new Set(warnings)], metadata, review };
+  return {
+    sourceText: raw,
+    subtitleMode: 'chords',
+    cues,
+    warnings: [...new Set(warnings)],
+    metadata,
+    review,
+  };
 }
 
 export interface Word {
@@ -159,7 +218,15 @@ const norm = (s: string) =>
     .replace(/[^\p{L}\p{N}]/gu, '');
 export function alignWords(cues: Cue[], words: Word[]): Cue[] {
   const lyric = cues.flatMap((c, ci) =>
-    [...c.text.matchAll(/\S+/g)]
+    [
+      ...(c.textBlock
+        ? c.text
+            .split('\n')
+            .filter((line) => !line.trim().replaceAll('**', '').split(/\s+/).every(isChord))
+            .join('\n')
+        : c.text
+      ).matchAll(/\S+/g),
+    ]
       .map((m) => ({ text: norm(m[0]), ci, offset: Array.from(c.text.slice(0, m.index)).length }))
       .filter((w) => w.text),
   );

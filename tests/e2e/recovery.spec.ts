@@ -1,3 +1,4 @@
+import { useChordEvents } from './legacy-subtitles';
 import { expect, test, type Page } from '@playwright/test';
 import { readFile } from 'node:fs/promises';
 import path from 'node:path';
@@ -112,6 +113,7 @@ test('stale responses and worker crashes preserve edits, remove scratch output a
   await open(page);
   await page.getByLabel('Project name', { exact: true }).fill('PRIVATE PROJECT');
   await page.getByLabel('Project name', { exact: true }).press('Tab');
+  await useChordEvents(page);
   await page.getByLabel('Lyrics with chords').fill('[C]PRIVATE LYRIC');
   await page.getByRole('button', { name: 'Apply lyrics', exact: true }).click();
   await page.evaluate(() => {
@@ -369,6 +371,7 @@ test('silent audio returns reviewable local timing without downloading a model',
   });
   await probe(page);
   await open(page, 'source-silent.webm');
+  await useChordEvents(page);
   await page.getByLabel('Lyrics with chords').fill('[C]No voice here');
   await page.getByRole('button', { name: 'Apply lyrics', exact: true }).click();
   await page.getByRole('button', { name: 'Auto-sync', exact: true }).click();
@@ -416,6 +419,7 @@ test('a failed save after corrupt-current recovery preserves the last complete b
 }) => {
   page.on('dialog', (d) => d.accept());
   await open(page);
+  await useChordEvents(page);
   await page.getByLabel('Lyrics with chords').fill('[C]Preserve my last good snapshot');
   await page.getByRole('button', { name: 'Apply lyrics', exact: true }).click();
   await expect(page.getByText('Saved on this device', { exact: true })).toBeVisible();
@@ -466,6 +470,7 @@ test('alignment rejects changed raw lyrics while unrelated audio edits preserve 
 }) => {
   await probe(page);
   await open(page);
+  await useChordEvents(page);
   await page.getByLabel('Lyrics with chords').fill('[C]Original words');
   await page.getByRole('button', { name: 'Apply lyrics', exact: true }).click();
   await page.evaluate(() => {
@@ -500,6 +505,7 @@ test('alignment rejects changed raw lyrics while unrelated audio edits preserve 
       );
     });
   await start();
+  await useChordEvents(page);
   await page.getByLabel('Lyrics with chords').fill('[G]Changed raw words');
   await complete();
   await expect(

@@ -1,3 +1,4 @@
+import { useChordEvents } from './legacy-subtitles';
 import { expect, test } from '@playwright/test';
 import { readFile, writeFile } from 'node:fs/promises';
 import path from 'node:path';
@@ -24,6 +25,7 @@ test('untrusted lyric markup stays text; unknown versions preserve the project',
   await expect(page.getByText('Video opened.', { exact: false })).toBeVisible();
   const text =
     '[C]<img src="https://example.invalid/leak" onerror="window.pwned=true">\n[G]<script>window.pwned=true</script>';
+  await useChordEvents(page);
   await page.getByLabel('Lyrics with chords').fill(text);
   await page.getByRole('button', { name: 'Apply lyrics', exact: true }).click();
   await expect(page.locator('img[src*="example.invalid"]')).toHaveCount(0);
@@ -82,6 +84,7 @@ test('corrupt timing runtime bytes fail integrity checks and preserve manual edi
   await page.goto('/');
   await page.getByTestId('video-input').setInputFiles(path.resolve('tests/fixtures/source.webm'));
   await expect(page.getByText('Video opened.', { exact: false })).toBeVisible();
+  await useChordEvents(page);
   await page.getByLabel('Lyrics with chords').fill('[C]Keep my supplied words');
   await page.getByRole('button', { name: 'Apply lyrics', exact: true }).click();
   await page.getByRole('button', { name: 'Auto-sync', exact: true }).click();

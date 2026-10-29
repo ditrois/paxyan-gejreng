@@ -1,3 +1,4 @@
+import { useChordEvents } from './legacy-subtitles';
 import { expect, test } from '@playwright/test';
 import { readFile } from 'node:fs/promises';
 import path from 'node:path';
@@ -24,6 +25,7 @@ test('chord sheet spacing survives review, apply, recovery and project reopen', 
   await page.goto('/');
   await page.getByTestId('video-input').setInputFiles(path.resolve('tests/fixtures/source.webm'));
   await expect(page.getByText('Video opened.', { exact: false })).toBeVisible();
+  await useChordEvents(page);
   const text = page.getByLabel('Lyrics with chords');
   await expect(text).toHaveAttribute('wrap', 'off');
   await text.fill(input);
@@ -71,6 +73,7 @@ test('reviewed import retains metadata, unknown tokens and unchanged manual cues
   await page.goto('/');
   await page.getByTestId('video-input').setInputFiles(path.resolve('tests/fixtures/source.webm'));
   await expect(page.getByText('Video opened.', { exact: false })).toBeVisible();
+  await useChordEvents(page);
   await page
     .getByLabel('Lyrics with chords')
     .fill(
@@ -94,6 +97,7 @@ test('reviewed import retains metadata, unknown tokens and unchanged manual cues
     return JSON.parse(await readFile(file, 'utf8'));
   };
   const before = await save('before.json');
+  await useChordEvents(page);
   await page
     .getByLabel('Lyrics with chords')
     .fill(
@@ -121,6 +125,7 @@ test('long cue overflow is visible and bundled fonts are cached for offline work
     .getByTestId('video-input')
     .setInputFiles(path.resolve('tests/fixtures/source-rotated.mp4'));
   await expect(page.getByText('Video opened.', { exact: false })).toBeVisible();
+  await useChordEvents(page);
   await page.getByLabel('Lyrics with chords').fill('[C]' + 'kata '.repeat(600));
   await page.getByRole('button', { name: 'Apply lyrics', exact: true }).click();
   await expect(
@@ -130,7 +135,7 @@ test('long cue overflow is visible and bundled fonts are cached for offline work
     const cache = await caches.open('chordcut-fonts-v1');
     return (await cache.keys()).length;
   });
-  expect(count).toBe(2);
+  expect(count).toBe(3);
   await page.getByRole('button', { name: 'Export video', exact: true }).click();
   await page.getByLabel('Export format', { exact: true }).selectOption('webm');
   await expect(page.getByRole('button', { name: 'Export WEBM', exact: true })).toBeEnabled();

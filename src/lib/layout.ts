@@ -1,6 +1,6 @@
 import type { Cue, Project } from './project';
 
-type Measure = (text: string, size: number, weight: number) => number;
+type Measure = (text: string, size: number, weight: number, mono?: boolean) => number;
 type Row = {
   text: string;
   start: number;
@@ -10,6 +10,50 @@ type Row = {
   chords: { id: string; symbol: string; x: number; y: number }[];
 };
 export function overlayLayout(p: Project, cue: Cue, w: number, h: number, measure: Measure) {
+  if (cue.textBlock) {
+    const lines = cue.text.split(/\r\n|\r|\n/).map((line) => {
+      let result = '',
+        column = 0;
+      for (const char of line) {
+        const text = char === '\t' ? ' '.repeat(8 - (column % 8)) : char;
+        result += text;
+        column += Array.from(text).length;
+      }
+      return result;
+    });
+    const scale = h / 720,
+      pad = w * 0.05;
+    const requested = p.style.fontSize * scale;
+    const width = Math.max(1, ...lines.map((line) => measure(line, requested, 600, true)));
+    const maxHeight = Math.min(h * 0.6, h - p.style.bottom * scale - 35 * scale);
+    const size = Math.min(
+      requested,
+      (requested * (w - 2 * pad)) / width,
+      maxHeight / (lines.length * 1.45 + 0.8),
+    );
+    const contentWidth = Math.max(0, ...lines.map((line) => measure(line, size, 600, true)));
+    const height = size * (lines.length * 1.45 + 0.8),
+      bottom = h - p.style.bottom * scale;
+    const x = (w - contentWidth) / 2;
+    return {
+      rows: lines.map((text, index): Row => ({
+        text,
+        start: 0,
+        x,
+        y: bottom - height + size * (1.25 + index * 1.45),
+        height: size * 1.45,
+        chords: [],
+      })),
+      fontSize: size,
+      warnings:
+        size < 12 * scale
+          ? [
+              'This text block is very wide. Shorten its rows or use a wider output for readable text.',
+            ]
+          : [],
+      box: { x: pad * 0.55, y: bottom - height, width: w - pad * 1.1, height: height + size * 0.1 },
+    };
+  }
   const scale = h / 720,
     pad = w * 0.05,
     maxHeight = Math.max(40 * scale, Math.min(h * 0.6, h - p.style.bottom * scale - 35 * scale));

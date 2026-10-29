@@ -1,6 +1,6 @@
 import { type Project, type Cue } from './project';
 import { frameRect } from './framing';
-import { CANVAS_FONT } from './fonts';
+import { CANVAS_FONT, TEXT_FONT } from './fonts';
 import { overlayLayout } from './layout';
 type Context = CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D;
 const cache = new WeakMap<Project, Map<string, ReturnType<typeof overlayLayout>>>();
@@ -13,8 +13,8 @@ export function layoutFor(ctx: Context, p: Project, cue: Cue, w: number, h: numb
   const key = cue.id + ':' + w + ':' + h;
   let layout = entries.get(key);
   if (!layout) {
-    layout = overlayLayout(p, cue, w, h, (text, size, weight) => {
-      ctx.font = `${weight} ${size}px ${CANVAS_FONT}`;
+    layout = overlayLayout(p, cue, w, h, (text, size, weight, mono) => {
+      ctx.font = `${weight} ${size}px ${mono ? TEXT_FONT : CANVAS_FONT}`;
       return ctx.measureText(text).width;
     });
     entries.set(key, layout);
@@ -60,7 +60,7 @@ export function drawOverlay(ctx: Context, p: Project, sourceTime: number, w: num
   ctx.lineWidth = p.style.stroke * scale;
   ctx.lineJoin = 'round';
   for (const row of layout.rows) {
-    ctx.font = `600 ${fs}px ${CANVAS_FONT}`;
+    ctx.font = `600 ${fs}px ${cue.textBlock ? TEXT_FONT : CANVAS_FONT}`;
     ctx.fillStyle = p.style.textColor;
     if (p.style.stroke) ctx.strokeText(row.text, row.x, row.y);
     ctx.fillText(row.text, row.x, row.y);
