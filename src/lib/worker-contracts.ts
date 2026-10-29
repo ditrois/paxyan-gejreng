@@ -8,6 +8,7 @@ export interface MediaInfo {
   hasAudio: boolean;
   peaks: number[];
   thumbnails: string[];
+  introFrame?: string;
   rotation: number;
   audio: { sampleRate: number; channels: number; codec: string } | null;
 }
@@ -56,6 +57,11 @@ const info = z.object({
     )
     .max(3),
   rotation: z.number().finite(),
+  introFrame: z
+    .string()
+    .max(3_000_000)
+    .regex(/^data:image\/jpeg;base64,/)
+    .optional(),
   audio: z
     .object({
       sampleRate: z.number().positive(),

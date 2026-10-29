@@ -37,6 +37,8 @@ npm run preview
 
 Space plays/pauses; arrows seek by a second; Shift+arrows seek by a frame; Ctrl/Cmd+Z and Ctrl/Cmd+Shift+Z undo/redo. Shortcuts are guarded while typing.
 
+To add the opening card, open **Style**, enter **Song title** and **Song artist**, then enable **Add a 10-second intro**. The card shows the full title, artist and **Tutorial Gitar** over a still captured locally from the original video at 00:20. Shorter videos use their last available frame. The intro is silent; existing edited clips, audio and four-row subtitles start after it. **Preview intro** seeks to the fixed opening segment. Title and artist are required for intro export. The complete output, including its intro, must fit the 10-minute export limit. Existing projects leave the intro disabled until selected.
+
 ## Edit video clips
 
 In **Edited clips**, select a clip to preview its start and open its Video controls. The Canvas section offers fit/fill, horizontal/vertical position and 1–3× zoom. Reset framing restores the centered source. These controls apply to the whole output, preserve timing, and are saved in project JSON; older version-one files default to centered 1× framing.

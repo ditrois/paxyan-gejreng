@@ -15,7 +15,15 @@ import {
   canEncodeAudio,
   canEncodeVideo,
 } from 'mediabunny';
-import { dimensions, duration, gainAt, projectSchema } from '../lib/project';
+import {
+  dimensions,
+  introDuration,
+  introFrameTime,
+  outputDuration,
+  gainAt,
+  projectSchema,
+} from '../lib/project';
+import { drawIntro } from '../lib/intro';
 import { drawFrame, drawOverlay } from '../lib/draw';
 import { clipFrames, clipSegments, OUTPUT_FPS } from '../lib/clips';
 import { loadFonts } from '../lib/fonts';
@@ -162,6 +170,27 @@ async function inspect(file: File) {
       );
     }
     stage = 'complete';
+    const intro = await new CanvasSink(video, {
+      width: Math.max(
+        1,
+        Math.round(
+          video.displayWidth * Math.min(1, 1280 / video.displayWidth, 1280 / video.displayHeight),
+        ),
+      ),
+      poolSize: 1,
+    }).getCanvas(introFrameTime(seconds));
+    if (!intro)
+      throw new Error(
+        'Could not capture the intro background. Try importing the original video again.',
+      );
+    const introBlob = await (intro.canvas as OffscreenCanvas).convertToBlob({
+      type: 'image/jpeg',
+      quality: 0.85,
+    });
+    const introBytes = new Uint8Array(await introBlob.arrayBuffer());
+    const introFrame =
+      'data:image/jpeg;base64,' +
+      btoa(Array.from(introBytes, (n) => String.fromCharCode(n)).join(''));
     response = {
       kind: 'info',
       info: {
@@ -178,6 +207,7 @@ async function inspect(file: File) {
           : null,
         rotation: await video.getRotation(),
         thumbnails,
+        introFrame,
         peaks,
       },
     };
@@ -200,8 +230,10 @@ async function render(data: Extract<WorkerRequest, { kind: 'export' }>) {
   try {
     stage = 'decode';
     progress('Opening source samples', 0.01);
-    if (!p.clips.length || !p.source || duration(p.clips) > 600)
+    if (!p.clips.length || !p.source || outputDuration(p) > 600)
       throw new Error('Add a valid video clip before exporting (maximum 10 minutes).');
+    if (p.intro.enabled && (!p.song.title.trim() || !p.song.artist.trim()))
+      throw new Error('Enter the song title and artist before exporting the intro.');
     const vtrack = await input.getPrimaryVideoTrack();
     const atrack = await input.getPrimaryAudioTrack();
     if (!vtrack || !(await vtrack.canDecode()) || (atrack && !(await atrack.canDecode())))
@@ -259,7 +291,42 @@ async function render(data: Extract<WorkerRequest, { kind: 'export' }>) {
     stage = 'encode';
     check();
     const sink = new CanvasSink(vtrack, { poolSize: 2 });
-    const total = duration(p.clips);
+    const offset = introDuration(p);
+    const total = outputDuration(p);
+    if (offset) {
+      const still = await sink.getCanvas(introFrameTime(p.source.duration));
+      if (!still)
+        throw new Error('The intro frame could not be decoded. Relink the source and retry.');
+      drawIntro(ctx, p, still.canvas, still.canvas.width, still.canvas.height, width, height);
+      await Promise.all([
+        (async () => {
+          for (let n = 0; n < offset * OUTPUT_FPS; n++) {
+            check();
+            await source.add(n / OUTPUT_FPS, 1 / OUTPUT_FPS);
+            if (n % 15 === 0)
+              progress('Rendering the intro on your device', n / OUTPUT_FPS / total);
+          }
+        })(),
+        (async () => {
+          if (!atrack || !audioSource) return;
+          for (let second = 0; second < offset; second++) {
+            check();
+            const silent = new AudioSample({
+              format: 'f32-planar',
+              data: new Float32Array(48000 * atrack.numberOfChannels),
+              numberOfChannels: atrack.numberOfChannels,
+              sampleRate: 48000,
+              timestamp: second,
+            });
+            try {
+              await audioSource.add(silent);
+            } finally {
+              silent.close();
+            }
+          }
+        })(),
+      ]);
+    }
     for (const segment of clipSegments(p.clips)) {
       const { clip, outputStart: clipBase } = segment;
       check();
@@ -287,9 +354,12 @@ async function render(data: Extract<WorkerRequest, { kind: 'export' }>) {
               height,
             );
           else drawOverlay(ctx, p, frame.sourceTime, width, height);
-          await source.add(frame.outputTime, frame.duration);
+          await source.add(offset + frame.outputTime, frame.duration);
           if (++count % 15 === 0)
-            progress('Rendering on your device', Math.min(0.98, frame.outputTime / total));
+            progress(
+              'Rendering on your device',
+              Math.min(0.98, (offset + frame.outputTime) / total),
+            );
         }
       };
       const audioTask = async () => {
@@ -307,7 +377,7 @@ async function render(data: Extract<WorkerRequest, { kind: 'export' }>) {
             if (last <= first) continue;
             const count = last - first;
             const pcm = new Float32Array(count * sample.numberOfChannels);
-            const time = clipBase + sample.timestamp + first / sr - clip.start;
+            const time = offset + clipBase + sample.timestamp + first / sr - clip.start;
             for (let channel = 0; channel < sample.numberOfChannels; channel++) {
               const plane = pcm.subarray(channel * count, (channel + 1) * count);
               sample.copyTo(plane, {

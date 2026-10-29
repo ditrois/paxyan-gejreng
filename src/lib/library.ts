@@ -1,6 +1,6 @@
 import { sha256 } from '@noble/hashes/sha2.js';
 import { z } from 'zod';
-import { duration, projectSchema, type Project } from './project';
+import { outputDuration, projectSchema, type Project } from './project';
 
 export async function writeText(handle: FileSystemFileHandle, text: string) {
   const writer = await handle.createWritable();
@@ -64,7 +64,7 @@ export async function listProjects() {
         id: p.id,
         name: p.name,
         source: p.source?.name ?? 'No source selected',
-        duration: duration(p.clips),
+        duration: outputDuration(p),
         updated: file.lastModified,
       });
     } catch {
