@@ -3,6 +3,7 @@ import { readFile } from 'node:fs/promises';
 import path from 'node:path';
 import AxeBuilder from '@axe-core/playwright';
 import { parseLyrics } from '../../src/lib/lyrics';
+import { splitCue } from '../../src/lib/timing';
 
 const source = path.resolve('tests/fixtures/source.webm');
 const raw =
@@ -121,6 +122,57 @@ test('old OPFS recovery migrates automatically once with no separate chord UI', 
   const second = await save(page, info.outputPath('second.json'));
   expect(second.originalProject).toBe(first.originalProject);
   expect(second.cues).toEqual(first.cues);
+});
+
+test('old single-pair text recovery becomes two pairs without losing its original sheet', async ({
+  page,
+}, info) => {
+  page.on('dialog', (d) => d.accept());
+  const original = await oldProject(page, info.outputPath('single-pair-base.json'));
+  const pairs = [
+    'C                 G\nFirst words',
+    'Am                Em\nNext words',
+    'F                 C\nThird words',
+    'Dm                G\nLast words',
+  ];
+  original.subtitleMode = 'text';
+  original.lyrics = pairs.join('\n\n');
+  original.cues = pairs.map((text, i) => ({
+    ...original.cues[i],
+    text,
+    textBlock: true,
+    chords: [],
+    timing: 'estimate',
+  }));
+  await expect(page.locator('.save-status')).toHaveText('Saved on this device');
+  await page.evaluate(async (raw) => {
+    const root = await navigator.storage.getDirectory();
+    const f = await root.getFileHandle('recovery.json', { create: true });
+    const w = await f.createWritable();
+    await w.write(raw);
+    await w.close();
+  }, JSON.stringify(original));
+  await page.reload();
+  await expect(page.getByLabel('Lyrics with chords')).toHaveValue(original.lyrics);
+  await expect(page.locator('.cue-card')).toHaveCount(2);
+  const next = await save(page, info.outputPath('two-pair.json'));
+  expect(next.cues.map((c: { text: string }) => c.text)).toEqual([
+    pairs.slice(0, 2).join('\n'),
+    pairs.slice(2).join('\n'),
+  ]);
+  expect(JSON.parse(next.originalProject)).toEqual(original);
+  // Explicitly splitting a corrected block remains a user edit on next open.
+  next.cues = [
+    ...splitCue(next.cues[0], (next.cues[0].start + next.cues[0].end) / 2)!,
+    next.cues[1],
+  ];
+  await page.getByTestId('project-input').setInputFiles({
+    name: 'split.json',
+    mimeType: 'application/json',
+    buffer: Buffer.from(JSON.stringify(next)),
+  });
+  await expect(page.getByText('Project opened.', { exact: false })).toBeVisible();
+  await expect(page.locator('.cue-card')).toHaveCount(3);
 });
 
 test('wide text warns and fonts remain available for offline export', async ({ page, context }) => {

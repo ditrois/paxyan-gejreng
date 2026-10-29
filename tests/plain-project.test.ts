@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { newProject, type Project } from '../src/lib/project';
-import { parseLyrics } from '../src/lib/lyrics';
+import { parseLyrics, parseTextSubtitles } from '../src/lib/lyrics';
+import { splitCue } from '../src/lib/timing';
 import { originalProject, plainProject } from '../src/lib/plain-project';
 
 function legacy(): Project {
@@ -57,5 +58,38 @@ describe('retiring the separated chord editor', () => {
     expect(plainProject(first)).toBe(first);
     expect(first.revision).toBe(1);
     expect(originalProject(first)!.originalProject).toBeUndefined();
+  });
+  it('repairs old one-pair text imports with repeated wording and preserves outer timing', () => {
+    const old = newProject();
+    const pair = 'C G\nRepeated words';
+    old.lyrics = [pair, pair, 'Am Em\nLast words'].join('\n\n');
+    old.cues = [pair, pair, 'Am Em\nLast words'].map((text, i) => ({
+      ...parseTextSubtitles(text, 2).cues[0],
+      start: i * 2 + 0.1,
+      end: i * 2 + 1.8,
+      timing: 'aligned' as const,
+    }));
+    const next = plainProject(old);
+    expect(next.lyrics).toBe(old.lyrics);
+    expect(next.cues.map((c) => c.text)).toEqual([pair + '\n' + pair, 'Am Em\nLast words']);
+    expect(next.cues.map((c) => [c.start, c.end])).toEqual([
+      [0.1, 3.8],
+      [4.1, 5.8],
+    ]);
+    expect(next.cues.every((c) => c.timing === 'estimate' && !c.chords.length)).toBe(true);
+    expect(originalProject(next)).toEqual(old);
+    expect(plainProject(next)).toBe(next);
+  });
+  it('preserves deliberate splits and directly edited text when opening a text project', () => {
+    const p = newProject();
+    p.lyrics = 'C G\nFirst words\n\nAm Em\nNext words';
+    const cue = parseTextSubtitles(p.lyrics, 4).cues[0];
+    p.cues = splitCue(cue, 2)!;
+    expect(plainProject(p)).toBe(p);
+    p.cues.forEach((c) => {
+      c.timing = 'estimate';
+    });
+    p.cues[0].text = 'C G\nEdited words';
+    expect(plainProject(p)).toBe(p);
   });
 });

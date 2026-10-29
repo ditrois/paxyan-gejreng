@@ -800,7 +800,7 @@ export default function App() {
     )
       notice(
         result.warnings.join(' ') ||
-          `${result.cues.length} lyric lines added with estimated spacing. Auto-sync or adjust their timing.`,
+          `${result.cues.length} text subtitles added with estimated timing. Auto-sync or adjust their timing.`,
       );
   }
   async function openProject(next: File) {
@@ -1390,7 +1390,7 @@ export default function App() {
                     id="lyric-input"
                     className="lyric-input"
                     placeholder={
-                      'C                         G\nA little light across the water\n\nPaste your chord sheet as written…'
+                      'C                         G\nA little light across the water\nAm                      F\nA melody to bring us home'
                     }
                     wrap="off"
                     maxLength={100000}
