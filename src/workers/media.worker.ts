@@ -313,9 +313,9 @@ async function render(data: Extract<WorkerRequest, { kind: 'export' }>) {
             check();
             const silent = new AudioSample({
               format: 'f32-planar',
-              data: new Float32Array(48000 * atrack.numberOfChannels),
+              data: new Float32Array(atrack.sampleRate * atrack.numberOfChannels),
               numberOfChannels: atrack.numberOfChannels,
-              sampleRate: 48000,
+              sampleRate: atrack.sampleRate,
               timestamp: second,
             });
             try {
