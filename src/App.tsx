@@ -55,7 +55,7 @@ import {
   type Cue,
 } from './lib/project';
 import { example, parseLyrics, type LyricImport } from './lib/lyrics';
-import { editCueText, reconcileCues, serializeCue } from './lib/lyric-edit';
+import { editCueText, reconcileCues } from './lib/lyric-edit';
 import { drawOverlay, layoutFor } from './lib/draw';
 import { loadFonts } from './lib/fonts';
 import { EditorHelp } from './components/EditorHelp';
@@ -796,7 +796,7 @@ export default function App() {
   function commitLyrics(result: LyricImport) {
     if (
       update((next) => {
-        next.lyrics = draft;
+        next.lyrics = result.sourceText;
         next.cues = reconcileCues(next.cues, result.cues);
         next.song = { ...next.song, ...result.metadata };
       })
@@ -1386,7 +1386,7 @@ export default function App() {
           >
             {tab === 'lyrics' && (
               <>
-                <Section title="Your song, your words" hint="CHORDPRO">
+                <Section title="Your song, your words" hint="CHORD SHEET">
                   <label className="sr-only" htmlFor="lyric-input">
                     Lyrics with chords
                   </label>
@@ -1394,17 +1394,16 @@ export default function App() {
                     id="lyric-input"
                     className="lyric-input"
                     placeholder={
-                      '[C]A little light across the [G]water\n[Am]A melody to bring us [F]home\n\nPaste your lyrics with chords in brackets…'
+                      'C                         G\nA little light across the water\n\nPaste your chord sheet as written…'
                     }
+                    wrap="off"
                     maxLength={100000}
                     value={draft}
                     onChange={(e) => setDraft(e.target.value)}
                     spellCheck={false}
                   />
                   <div className="input-hint">
-                    <span>
-                      Put chords in brackets: <code>[Am]</code>
-                    </span>
+                    <span>Chords above lyrics or in brackets. Your formatting is kept.</span>
                     <button onClick={() => setDraft(example)}>Use example</button>
                   </div>
                   <div className="row-actions">
@@ -2325,21 +2324,21 @@ export default function App() {
       {importPreview && (
         <Modal title="Review lyric import" onClose={() => setImportPreview(null)}>
           <p className="muted small">
-            Check converted spacing, unknown chords and instrumental rows. Unchanged lines keep
-            their source timing; changed lines need review.
+            Your original text, spacing, and line breaks are kept. Unchanged lines keep their source
+            timing; changed lines need review.
           </p>
           {importPreview.warnings.map((message) => (
             <p className="subtle-warning" key={message}>
               {message}
             </p>
           ))}
-          <div className="import-preview">
-            {importPreview.cues.map((cue, index) => (
-              <div key={cue.id}>
-                <small>{cue.section || `Line ${index + 1}`}</small>
-                <code>{serializeCue(cue)}</code>
-              </div>
-            ))}
+          <div
+            className="import-preview"
+            role="region"
+            aria-label="Original chord sheet"
+            tabIndex={0}
+          >
+            <pre>{importPreview.sourceText}</pre>
           </div>
           <div className="modal-actions">
             <Button onClick={() => setImportPreview(null)}>Back to text</Button>

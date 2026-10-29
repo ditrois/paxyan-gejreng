@@ -1946,22 +1946,23 @@ h1 span {
   font-size: 12px;
 }
 .import-preview {
+  min-width: 0;
   max-height: 280px;
   overflow: auto;
   margin-block: 12px;
-  padding: 8px;
+  padding: 16px;
   background: #12180f;
   border-radius: 8px;
 }
-.import-preview > div {
-  display: grid;
-  gap: 4px;
-  padding: 8px;
-  border-bottom: 1px solid #39452c;
-}
-.import-preview code {
-  white-space: pre-wrap;
-  overflow-wrap: anywhere;
+.import-preview pre {
+  margin: 0;
+  font:
+    13px/1.8 ui-monospace,
+    SFMono-Regular,
+    Consolas,
+    monospace;
+  white-space: pre;
+  tab-size: 8;
 }
 .overlay-warning {
   margin-inline: 6px;

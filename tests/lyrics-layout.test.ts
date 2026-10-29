@@ -5,6 +5,15 @@ import { newProject } from '../src/lib/project';
 import { overlayLayout } from '../src/lib/layout';
 
 describe('lossless lyric import and anchors', () => {
+  it('retains exact source formatting separately from timing cues', () => {
+    const input =
+      'Intro : A F#m C#m D A\r\nD                             Bm\r\n  Keep these words  \r\n                                F#m\r\nNext line\r\n\r\nReff\r\nA\tF#m\r\n  ';
+    const result = parseLyrics(input, 12);
+    expect(result.sourceText).toBe(input);
+    expect(result.review).toBe(true);
+    expect(result.warnings.join(' ')).not.toContain('Converted');
+    expect(result.cues.some((c) => c.chords.some((ch) => ch.symbol === 'F#m'))).toBe(true);
+  });
   it('round-trips canonical Unicode chords, extended/slash symbols and metadata', () => {
     const input =
       '{title: Pulang}\r\n{key: D}\r\n{capo: 2}\r\n[Verse 1]\r\n[Am]Aku [G/B]bernyanyi 🎸\r\n[C#m7b5]';

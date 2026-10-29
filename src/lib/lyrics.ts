@@ -1,10 +1,18 @@
 import { id, type Cue, type Project } from './project';
 
-export const example = `[C]A little light across the [G]water\n[Am]A melody to bring us [F]home\n[C]Every string becomes a [G]story\n[F]Every note a place to [C]go`;
+export const example = `C                         G
+A little light across the water
+Am                      F
+A melody to bring us home
+C                      G
+Every string becomes a story
+F                    C
+Every note a place to go`;
 const chord =
   /^[A-G](?:#|b)?(?:(?:maj|min|dim|aug|sus|add|no|m|M)|\d+|[#b]\d+|\([^\]]+\)|[+°ø-])*(?:\/[A-G](?:#|b)?)?$/;
 const isChord = (text: string) => chord.test(text.replaceAll('♯', '#').replaceAll('♭', 'b'));
 export interface LyricImport {
+  sourceText: string;
   cues: Cue[];
   warnings: string[];
   metadata: Partial<Project['song']>;
@@ -69,7 +77,7 @@ export function parseLyrics(raw: string, seconds: number): LyricImport {
       }));
       result.push({ text: lyric, chords, section });
       warnings.push(
-        'Converted chords above lyrics. Review spacing and word anchors before applying.',
+        'Chords above lyrics detected. Your original spacing and line breaks are preserved.',
       );
       review = true;
       continue;
@@ -135,7 +143,7 @@ export function parseLyrics(raw: string, seconds: number): LyricImport {
           step,
     })),
   }));
-  return { cues, warnings: [...new Set(warnings)], metadata, review };
+  return { sourceText: raw, cues, warnings: [...new Set(warnings)], metadata, review };
 }
 
 export interface Word {
