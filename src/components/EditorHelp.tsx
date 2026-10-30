@@ -30,6 +30,13 @@ export function EditorHelp() {
         Compatibility mode works without a GPU. If download or analysis fails, use the source
         waveform, subtitle handles, numeric times, or tap-to-time.
       </p>
+      <h3>Intro and thumbnail</h3>
+      <p>
+        In Style, enter the song title and artist to create a bold title card over a frame from your
+        video. The optional intro stays three seconds. Save thumbnail PNG downloads the same design
+        as a 1280×720 image, even for portrait videos or when the intro is off. Videos under 40
+        seconds use their midpoint frame; longer sources use 00:20.
+      </p>
       <h3>Video and audio</h3>
       <p>
         Drag clips to reorder, drag their edges to trim, and use Split or Repeat. Cues follow their

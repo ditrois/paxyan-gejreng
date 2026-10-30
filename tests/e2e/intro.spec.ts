@@ -1,6 +1,7 @@
 import { expect, test, type Page } from '@playwright/test';
 import { readFile, writeFile } from 'node:fs/promises';
 import { execFileSync } from 'node:child_process';
+import { createHash } from 'node:crypto';
 import path from 'node:path';
 
 async function seek(page: Page, at: number) {
@@ -125,7 +126,7 @@ for (const { sampleRate, seconds, capture } of [
     await expect(page.getByText('Source video relinked.', { exact: false })).toBeVisible();
     const green = () =>
       page.locator('.video-stage canvas').evaluate((c) => {
-        const d = (c as HTMLCanvasElement).getContext('2d')!.getImageData(40, 40, 1, 1).data;
+        const d = (c as HTMLCanvasElement).getContext('2d')!.getImageData(1240, 40, 1, 1).data;
         return d[1] > d[0] * 2 && d[1] > d[2] * 1.5;
       });
     await expect.poll(green).toBe(true);
@@ -211,7 +212,7 @@ for (const { sampleRate, seconds, capture } of [
       b = frame(output, 2.9),
       body = frame(output, 3.1);
     const pixel = (data: Buffer) =>
-      Array.from(data.subarray((40 * 1280 + 40) * 3, (40 * 1280 + 40) * 3 + 3));
+      Array.from(data.subarray((40 * 1280 + 1240) * 3, (40 * 1280 + 1240) * 3 + 3));
     expect(pixel(a)[1]).toBeGreaterThan(pixel(a)[0] * 2);
     expect(pixel(b)).toEqual(pixel(a));
     expect(pixel(body)[0]).toBeGreaterThan(pixel(body)[1] * 2);
@@ -280,4 +281,66 @@ test('short rotated sources use the middle frame and title/artist are required f
   await expect(
     page.getByRole('button', { name: 'Preview 3-second intro', exact: true }),
   ).toBeVisible();
+});
+
+test('thumbnail PNG matches the intro preview offline and stays landscape for portrait projects', async ({
+  page,
+  context,
+}, info) => {
+  await page.goto('/');
+  await page.getByTestId('video-input').setInputFiles(path.resolve('tests/fixtures/source.webm'));
+  await expect(page.getByText('Video opened.', { exact: false })).toBeVisible();
+  await page.getByRole('tab', { name: 'Style', exact: true }).click();
+  await expect(
+    page.getByRole('button', { name: 'Save thumbnail PNG', exact: true }),
+  ).toBeDisabled();
+  await page.getByLabel('Song title', { exact: true }).fill('Dagang Kopi Jegeg');
+  await page.getByLabel('Song artist', { exact: true }).fill('Lolot');
+  await page.getByLabel('Add 3-second intro', { exact: true }).check();
+  await expect(page.getByRole('button', { name: 'Save thumbnail PNG', exact: true })).toBeEnabled();
+  await page.evaluate(
+    () =>
+      new Promise<void>((resolve) =>
+        requestAnimationFrame(() => requestAnimationFrame(() => resolve())),
+      ),
+  );
+  const expected = await page.locator('.video-stage canvas').evaluate(async (node) => {
+    const c = node as HTMLCanvasElement,
+      data = c.getContext('2d')!.getImageData(0, 0, c.width, c.height).data;
+    const digest = await crypto.subtle.digest('SHA-256', data);
+    return Array.from(new Uint8Array(digest), (n) => n.toString(16).padStart(2, '0')).join('');
+  });
+  await page.evaluate(async () => {
+    await navigator.serviceWorker.ready;
+  });
+  await context.setOffline(true);
+  const event = page.waitForEvent('download');
+  await page.getByRole('button', { name: 'Save thumbnail PNG', exact: true }).click();
+  const file = info.outputPath('thumbnail.png');
+  const downloaded = await event;
+  expect(downloaded.suggestedFilename()).toBe('Dagang Kopi Jegeg-thumbnail.png');
+  await downloaded.saveAs(file);
+  const pixels = execFileSync(
+    'ffmpeg',
+    ['-v', 'error', '-i', file, '-frames:v', '1', '-f', 'rawvideo', '-pix_fmt', 'rgba', '-'],
+    { maxBuffer: 8 * 1024 ** 2 },
+  );
+  expect(pixels.length).toBe(1280 * 720 * 4);
+  expect(createHash('sha256').update(pixels).digest('hex')).toBe(expected);
+  // The thumbnail remains a standard 16:9 image and does not require adding an intro to the edit.
+  await page.getByLabel('Add 3-second intro', { exact: true }).uncheck();
+  await page.getByRole('tab', { name: 'Video', exact: true }).click();
+  await page.getByRole('button', { name: '9:16', exact: true }).click();
+  await page.getByRole('tab', { name: 'Style', exact: true }).click();
+  const secondEvent = page.waitForEvent('download');
+  await page.getByRole('button', { name: 'Save thumbnail PNG', exact: true }).click();
+  const second = info.outputPath('portrait-project-thumbnail.png');
+  await (await secondEvent).saveAs(second);
+  const secondPixels = execFileSync(
+    'ffmpeg',
+    ['-v', 'error', '-i', second, '-frames:v', '1', '-f', 'rawvideo', '-pix_fmt', 'rgba', '-'],
+    { maxBuffer: 8 * 1024 ** 2 },
+  );
+  expect(createHash('sha256').update(secondPixels).digest('hex')).toBe(expected);
+  await expect(page.getByLabel('Add 3-second intro', { exact: true })).not.toBeChecked();
 });

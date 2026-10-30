@@ -37,7 +37,9 @@ npm run preview
 
 Space plays/pauses; arrows seek by a second; Shift+arrows seek by a frame; Ctrl/Cmd+Z and Ctrl/Cmd+Shift+Z undo/redo. Shortcuts are guarded while typing.
 
-To add the opening card, open **Style**, enter **Song title** and **Song artist**, then enable **Add a 3-second intro**. The card shows the full title, artist and **Tutorial Gitar** over a still captured locally from the original video. Videos under 40 seconds use their midpoint; videos of 40 seconds or longer use 00:20. The intro is silent; existing edited clips, audio and four-row subtitles start after it. **Preview intro** seeks to the fixed opening segment. Title and artist are required for intro export. The complete output, including its intro, must fit the 10-minute export limit. Existing projects leave the intro disabled until selected.
+To add the opening card, open **Style**, enter **Song title** and **Song artist**, then enable **Add a 3-second intro**. The card uses a large, heavy song title, a lime artist credit and a **Tutorial Gitar** badge over a neutral gradient and a still captured locally from the original video. Videos under 40 seconds use their midpoint; videos of 40 seconds or longer use 00:20. The intro is silent; existing edited clips, audio and four-row subtitles start after it. **Preview intro** seeks to the fixed opening segment. Title and artist are required for intro export. The complete output, including its intro, must fit the 10-minute export limit. Existing projects leave the intro disabled until selected.
+
+Use **Style → Save thumbnail PNG** to download the same design as a standard **1280×720** landscape image. It uses the current title, artist and captured source frame, and works even when the video is portrait/square or the intro is disabled. Title and artist are required. PNG creation stays in the browser and works offline after the app/fonts have loaded.
 
 ## Edit video clips
 

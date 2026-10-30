@@ -57,6 +57,17 @@ describe('tutorial intro contract', () => {
     ])
       expect(introFrameTime(seconds)).toBeCloseTo(expected, 6);
   });
+  it('uses a substantially larger title and artist for readable landscape thumbnails', () => {
+    const p = newProject();
+    p.song.title = 'Dagang Kopi Jegeg';
+    p.song.artist = 'Lolot';
+    const layout = introLayout(p, 1280, 720, (text, size) => Array.from(text).length * size * 0.6);
+    expect(
+      layout.rows.filter((r) => r.role === 'title').every((r) => r.size >= 100 && r.weight === 900),
+    ).toBe(true);
+    expect(layout.rows.filter((r) => r.role === 'artist').every((r) => r.size >= 44)).toBe(true);
+    expect(layout.badge.width).toBeGreaterThan(150);
+  });
   it('keeps every title and artist character inside landscape and portrait bounds without ellipses', () => {
     const p = newProject();
     p.song.title = 'A very long song title '.repeat(7).slice(0, 160);
@@ -64,30 +75,38 @@ describe('tutorial intro contract', () => {
     for (const [w, h] of [
       [1280, 720],
       [720, 1280],
+      [720, 720],
+      [1920, 1080],
     ]) {
       const measure = (s: string, size: number) => Array.from(s).length * size * 0.6;
-      const rows = introLayout(p, w, h, measure);
+      const { rows } = introLayout(p, w, h, measure);
       expect(
         rows
-          .filter((r) => r.weight === 700)
+          .filter((r) => r.role === 'title')
           .map((r) => r.text)
           .join(''),
       ).toBe(p.song.title);
       expect(
         rows
-          .filter((r) => r.color === '#e3eadc')
+          .filter((r) => r.role === 'artist')
           .map((r) => r.text)
           .join(''),
       ).toBe(p.song.artist);
       expect(
         rows
-          .filter((r) => r.color === '#d7f78b')
+          .filter((r) => r.role === 'label')
           .map((r) => r.text)
           .join(''),
       ).toBe('Tutorial Gitar');
-      expect(rows.every((r) => measure(r.text, r.size) <= w * 0.8 + 1 && r.y > 0 && r.y < h)).toBe(
-        true,
-      );
+      expect(
+        rows.every(
+          (r) =>
+            r.x >= 0 &&
+            r.x + measure(r.text, r.size) <= w * 0.95 + 1 &&
+            r.y - r.size > 0 &&
+            r.y < h,
+        ),
+      ).toBe(true);
     }
   });
 });
