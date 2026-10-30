@@ -1,6 +1,7 @@
 import { create } from 'zustand';
 import { newProject, projectSchema, type Project } from './project';
 import { plainProject } from './plain-project';
+import { joinCueTimings } from './timing';
 const content = (project: Project) => JSON.stringify({ ...project, revision: 0 });
 const stamped = (project: Project, revision: number) => ({ ...project, revision });
 
@@ -53,6 +54,7 @@ export const useEditor = create<EditorState>((set, get) => ({
     set((s) => {
       const project = structuredClone(s.project);
       fn(project);
+      if (project.source) project.cues = joinCueTimings(project.cues, project.source.duration);
       projectSchema.parse(project);
       if (content(project) === content(s.project)) return s;
       project.revision = s.revision + 1;
@@ -65,7 +67,16 @@ export const useEditor = create<EditorState>((set, get) => ({
     }),
   replace: (incoming) =>
     set((s) => {
-      const project = plainProject(incoming);
+      let project = plainProject(incoming);
+      if (project.source) {
+        const cues = joinCueTimings(project.cues, project.source.duration);
+        if (cues !== project.cues)
+          project = {
+            ...project,
+            cues,
+            originalProject: project.originalProject ?? JSON.stringify(incoming),
+          };
+      }
       const revision = Math.max(s.revision + 1, project.revision);
       return { project, past: [], future: [], gesture: null, revision };
     }),

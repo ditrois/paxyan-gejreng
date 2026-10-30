@@ -4,43 +4,92 @@ export const MIN_CUE = 0.04;
 export const clamp = (n: number, min: number, max: number) => Math.min(max, Math.max(min, n));
 const manual = (cue: Cue): Cue => ({ ...cue, timing: 'manual', confidence: 1 });
 
-export function moveCue(cue: Cue, delta: number, sourceDuration: number): Cue {
-  const earliest = Math.min(cue.start, ...cue.chords.map((c) => c.at));
-  const latest = Math.max(cue.end, ...cue.chords.map((c) => c.at));
-  const applied = clamp(delta, -earliest, sourceDuration - latest);
-  if (Math.abs(applied) < 1e-9) return cue;
-  return manual({
-    ...cue,
-    start: cue.start + applied,
-    end: cue.end + applied,
-    chords: cue.chords.map((c) => ({ ...c, at: c.at + applied })),
+/** One ordered partition of the source. Next starts own shared boundaries;
+ * old gaps extend the preceding subtitle, and old overlaps shorten it. */
+export function joinCueTimings(cues: Cue[], seconds: number): Cue[] {
+  if (!cues.length || seconds <= 0) return cues;
+  const minimum = Math.min(MIN_CUE, seconds / cues.length);
+  const boundaries = [0];
+  for (let i = 1; i < cues.length; i++)
+    boundaries.push(
+      clamp(cues[i].start, boundaries[i - 1] + minimum, seconds - (cues.length - i) * minimum),
+    );
+  boundaries.push(seconds);
+  let changed = false;
+  const joined = cues.map((cue, i) => {
+    if (cue.start === boundaries[i] && cue.end === boundaries[i + 1]) return cue;
+    changed = true;
+    return { ...cue, start: boundaries[i], end: boundaries[i + 1] };
+  });
+  return changed ? joined : cues;
+}
+
+export type TimingEdge = 'move' | 'start' | 'end';
+
+/** Edit shared boundaries from one snapshot, never accumulating drag deltas.
+ * Interior moves retain length; outer blocks keep their source edge pinned. */
+export function retimeCue(
+  cues: Cue[],
+  cueId: string,
+  edge: TimingEdge,
+  at: number,
+  seconds: number,
+): Cue[] {
+  if (!Number.isFinite(at) || seconds <= 0) return cues;
+  const joined = joinCueTimings(cues, seconds);
+  const i = joined.findIndex((cue) => cue.id === cueId);
+  if (i < 0) return joined;
+  const cue = joined[i],
+    previous = joined[i - 1],
+    next = joined[i + 1];
+  const minimum = Math.min(MIN_CUE, seconds / joined.length);
+  const start = edge !== 'end' && !!previous;
+  const end = edge !== 'start' && !!next;
+  if (!start && !end) return joined;
+  let low = -Infinity,
+    high = Infinity;
+  if (start) {
+    low = previous.start + minimum - cue.start;
+    if (!end) high = cue.end - minimum - cue.start;
+  }
+  if (end) {
+    high = next.end - minimum - cue.end;
+    if (!start) low = cue.start + minimum - cue.end;
+  }
+  const delta = clamp(at - (edge === 'end' ? cue.end : cue.start), low, high);
+  if (Math.abs(delta) < 1e-9) return joined;
+  const from = start ? cue.start + delta : cue.start;
+  const to = end ? cue.end + delta : cue.end;
+  return joined.map((item, index) => {
+    if (index === i) return manual({ ...item, start: from, end: to });
+    if (index === i - 1 && start) return manual({ ...item, end: from });
+    if (index === i + 1 && end) return manual({ ...item, start: to });
+    return item;
   });
 }
-export function resizeCue(
-  cue: Cue,
-  edge: 'start' | 'end',
-  at: number,
-  sourceDuration: number,
-): Cue {
-  const result = {
-    ...cue,
-    [edge]:
-      edge === 'start'
-        ? clamp(at, 0, cue.end - Math.min(MIN_CUE, cue.end - cue.start))
-        : clamp(at, cue.start + Math.min(MIN_CUE, cue.end - cue.start), sourceDuration),
-  };
-  return Math.abs(result[edge] - cue[edge]) < 1e-9 ? cue : manual(result);
-}
-export function shiftCues(cues: Cue[], delta: number, sourceDuration: number) {
-  if (!cues.length) return { cues, applied: 0 };
-  const earliest = Math.min(...cues.flatMap((c) => [c.start, ...c.chords.map((ch) => ch.at)]));
-  const latest = Math.max(...cues.flatMap((c) => [c.end, ...c.chords.map((ch) => ch.at)]));
-  const applied = clamp(delta, -earliest, sourceDuration - latest);
+
+/** Shift every interior boundary uniformly, holding the outer edges fixed. */
+export function shiftSubtitleTimings(cues: Cue[], delta: number, seconds: number) {
+  const joined = joinCueTimings(cues, seconds);
+  if (joined.length < 2 || !Number.isFinite(delta) || seconds <= 0)
+    return { cues: joined, applied: 0 };
+  const minimum = Math.min(MIN_CUE, seconds / joined.length);
+  const applied = clamp(delta, minimum - joined[0].end, seconds - joined.at(-1)!.start - minimum);
   return {
     applied,
-    cues: applied === 0 ? cues : cues.map((c) => moveCue(c, applied, sourceDuration)),
+    cues:
+      Math.abs(applied) < 1e-9
+        ? joined
+        : joined.map((cue, i) =>
+            manual({
+              ...cue,
+              start: i === 0 ? 0 : cue.start + applied,
+              end: i === joined.length - 1 ? seconds : cue.end + applied,
+            }),
+          ),
   };
 }
+
 export function splitCue(cue: Cue, at: number): [Cue, Cue] | null {
   if (at <= cue.start + MIN_CUE || at >= cue.end - MIN_CUE) return null;
   if (cue.textBlock) {
@@ -96,16 +145,6 @@ export function mergeCues(a: Cue, b: Cue): Cue {
     end: Math.max(a.end, b.end),
     chords: [...a.chords, ...b.chords.map((c) => ({ ...c, offset: c.offset + offset }))],
   });
-}
-export function overlappingCues(cues: Cue[]) {
-  const ids = new Set<string>();
-  const sorted = [...cues].sort((a, b) => a.start - b.start);
-  for (let i = 0; i < sorted.length; i++)
-    for (let j = i + 1; j < sorted.length && sorted[j].start < sorted[i].end - 0.001; j++) {
-      ids.add(sorted[i].id);
-      ids.add(sorted[j].id);
-    }
-  return ids;
 }
 export function outputTimeForSource(clips: Clip[], sourceTime: number) {
   let cursor = 0;

@@ -16,6 +16,12 @@ export function EditorHelp() {
         updates blocks directly.
       </p>
       <p>
+        Timing boundaries are shared: moving or resizing a subtitle adjusts its neighbors, with no
+        gaps or overlaps. Numeric times, arrow keys, tap timing and Shift all use the same rule. The
+        first subtitle starts at zero and the last ends with the source video. Edits stop before a
+        neighbor becomes empty. A whole drag, including its neighbors, is one undo step.
+      </p>
+      <p>
         Auto-sync downloads a multilingual model and runtime on first use (about 70 MB total). It
         matches your supplied words locally; singing and repeated choruses often need correction.
         Compatibility mode works without a GPU. If download or analysis fails, use the source

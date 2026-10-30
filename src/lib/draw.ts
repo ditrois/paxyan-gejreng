@@ -41,7 +41,11 @@ export function drawOverlay(ctx: Context, p: Project, sourceTime: number, w: num
     ctx.strokeText(text, w * 0.05, 35 * scale);
     ctx.fillText(text, w * 0.05, 35 * scale);
   }
-  const cue = p.cues.find((c) => sourceTime >= c.start && sourceTime < c.end);
+  const cue = p.cues.find(
+    (c, i) =>
+      sourceTime >= c.start &&
+      (sourceTime < c.end || (i === p.cues.length - 1 && sourceTime === c.end)),
+  );
   if (!cue) {
     ctx.restore();
     return [];
