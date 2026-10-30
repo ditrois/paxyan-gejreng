@@ -1,13 +1,237 @@
 import { id, type Cue, type Project } from './project';
 
-export const example = `C                         G
-A little light across the water
-Am                      F
-A melody to bring us home
-C                      G
-Every string becomes a story
-F                    C
-Every note a place to go`;
+export const example = `Capo fret 2
+
+Intro : F G C 
+
+C   G             Em   Am
+selamat tinggal masa lalu..
+     F         G        C G
+ne suba ngae kenehe metatu..
+C      G            Em         Am
+depang je ampehang angine ngelalu..
+F          G      C
+tiang nu liu anak ngugu..
+
+Int. F G Em Am
+     F G C..
+
+C               Dm
+pejalan tresnane pidan
+   F          C
+anggon peplajahan..
+ F             G          C
+apang tusing buin salah jalan..
+      Em          F
+kal kutang kal engsapang
+   G               C
+idepang tiang nu bajang
+     Am        Dm
+nu liu pasti maan
+   F      G  C     G
+ngalih ne luwungan..
+
+C               Dm
+suwud monto meseselan
+   F           G
+engsapang ne pidan..
+  F           G        C
+masa depan ne jani kenehang..
+     Em       F
+nu liu ade bintang
+    G             C
+bulane masih nu galang
+      Am        Dm
+sing ade anak nawang
+    Dm        G
+lemahe mani puan..
+
+Reff :
+ C   G             Em   Am
+ selamat tinggal masa lalu..
+      F         G        C  G
+ ne suba ngae kenehe metatu..
+ C      G            Em         Am
+ depang je ampehang angine ngelalu..
+ F          G      C
+ tiang nu liu anak ngugu..
+
+         Dm                 G
+ jukut gedang metangkih-tangkih
+        F         C
+ meli buah maan biu..
+       Dm             G
+ tiang nu nyidaang ngalih
+        F    G   C  G
+ beli tuah masalalu..
+
+Musik : C G Em Am
+        F G C G
+        C G Em Am
+        F G C G
+
+C               Dm
+suwud monto meseselan
+   F           G
+engsapang ne pidan
+  F           G        C
+masa depan ne jani kenehang..
+     Em       F
+nu liu ade bintang
+    G             C
+bulane masih nu galang
+      Am        Dm
+sing ade anak nawang
+    Dm        G
+lemahe mani puan..
+
+Reff :
+ C   G             Em   Am
+ selamat tinggal masa lalu..
+      F         G        C  G
+ ne suba ngae kenehe metatu..
+ C      G            Em         Am
+ depang je ampehang angine ngelalu..
+ F          G      C
+ tiang nu liu anak ngugu..
+
+ C   G             Em   Am
+ selamat tinggal masa lalu..
+      F         G        C  G
+ ne suba ngae kenehe metatu..
+ C      G            Em         Am
+ depang je ampehang angine ngelalu..
+ F          G      C
+ tiang nu liu anak ngugu..
+
+         Dm                 G
+ jukut gedang metangkih-tangkih
+        F         C
+ meli buah maan biu..
+       Dm             G
+ tiang nu nyidaang ngalih
+        F    G   C  G
+ beli tuah masalalu..
+
+Outro : F G C..
+
+   --------------
+===ORIGINAL CHORD===
+   --------------
+
+Intro : G A D..
+
+D   A             F#m  Bm
+selamat tinggal masa lalu..
+     G         A        D  A
+ne suba ngae kenehe metatu..
+D      A            F#m        Bm
+depang je ampehang angine ngelalu..
+G          A      D
+tiang nu liu anak ngugu..
+
+Int. G A F#m Bm
+     G A D..
+
+D               Em
+pejalan tresnane pidan
+   G          D
+anggon peplajahan..
+ G             A          D
+apang tusing buin salah jalan..
+      F#m         G
+kal kutang kal engsapang
+   A               D
+idepang tiang nu bajang
+     Bm        Em
+nu liu pasti maan
+   G      A  D     A
+ngalih ne luwungan..
+
+D               Em
+suwud monto meseselan
+   G           A
+engsapang ne pidan..
+  G           A        D
+masa depan ne jani kenehang..
+     F#m      G
+nu liu ade bintang
+    A             D
+bulane masih nu galang
+      Bm        Em
+sing ade anak nawang
+    Em        A
+lemahe mani puan..
+
+Reff :
+ D   A             F#m  Bm
+ selamat tinggal masa lalu..
+      G         A        D  A
+ ne suba ngae kenehe metatu..
+ D      A            F#m        Bm
+ depang je ampehang angine ngelalu..
+ G          A      D
+ tiang nu liu anak ngugu..
+
+         Em                 A
+ jukut gedang metangkih-tangkih
+        G         D
+ meli buah maan biu..
+       Em             A
+ tiang nu nyidaang ngalih
+        G    A   D  A
+ beli tuah masalalu..
+
+Musik : D A F#m Bm
+        G A D A
+        D A F#m Bm
+        G A D A
+
+D               Em
+suwud monto meseselan
+   G           A
+engsapang ne pidan
+  G           A        D
+masa depan ne jani kenehang..
+     F#m      G
+nu liu ade bintang
+    A             D
+bulane masih nu galang
+      Bm        Em
+sing ade anak nawang
+    Em        A
+lemahe mani puan..
+
+Reff :
+ D   A             F#m  Bm
+ selamat tinggal masa lalu..
+      G         A        D  A
+ ne suba ngae kenehe metatu..
+ D      A            F#m        Bm
+ depang je ampehang angine ngelalu..
+ G          A      D
+ tiang nu liu anak ngugu..
+
+ D   A             F#m  Bm
+ selamat tinggal masa lalu..
+      G         A        D  A
+ ne suba ngae kenehe metatu..
+ D      A            F#m        Bm
+ depang je ampehang angine ngelalu..
+ G          A      D
+ tiang nu liu anak ngugu..
+
+         Em                 A
+ jukut gedang metangkih-tangkih
+        G         D
+ meli buah maan biu..
+       Em             A
+ tiang nu nyidaang ngalih
+        G    A   D  A
+ beli tuah masalalu..
+
+Outro : G A D..
+`;
 const chord =
   /^[A-G](?:#|b)?(?:(?:maj|min|dim|aug|sus|add|no|m|M)|\d+|[#b]\d+|\([^\]]+\)|[+°ø-])*(?:\/[A-G](?:#|b)?)?$/;
 const isChord = (text: string) => chord.test(text.replaceAll('♯', '#').replaceAll('♭', 'b'));
