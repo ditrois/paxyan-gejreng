@@ -2,7 +2,7 @@ import { useEffect, useRef, useState, type PointerEvent, type KeyboardEvent } fr
 import { Minus, Plus, Scissors, Merge, Hand, Undo2, Redo2 } from 'lucide-react';
 import { Button } from './ui/button';
 import { formatTime, type Cue, type Project } from '../lib/project';
-import { clamp, moveCue, overlappingCues, resizeCue, shiftCues } from '../lib/timing';
+import { clamp, retimeCue, shiftSubtitleTimings, type TimingEdge } from '../lib/timing';
 import { useEditor } from '../lib/store';
 import { TimingWaveform } from './TimingWaveform';
 
@@ -10,8 +10,8 @@ type Drag = {
   pointer: number;
   x: number;
   cue: Cue;
-  edge: 'move' | 'start' | 'end' | 'chord';
-  chord?: string;
+  cues: Cue[];
+  edge: TimingEdge;
   scale: number;
 };
 interface Props {
@@ -51,7 +51,6 @@ export function TimingTimeline({
   const seconds = project.source?.duration ?? 1;
   const contentWidth = Math.max(width, width * zoom);
   const scale = contentWidth / seconds;
-  const overlaps = overlappingCues(project.cues);
   useEffect(() => {
     const node = scroller.current;
     if (!node) return;
@@ -65,25 +64,21 @@ export function TimingTimeline({
     },
     [],
   );
-  function start(
-    event: PointerEvent<HTMLButtonElement>,
-    cue: Cue,
-    edge: Drag['edge'],
-    chord?: string,
-  ) {
+  function start(event: PointerEvent<HTMLButtonElement>, cue: Cue, edge: TimingEdge) {
     if (disabled || event.button !== 0) return;
     event.stopPropagation();
     event.currentTarget.focus();
     onSelect(cue.id);
     // Focusing this handle may have just committed a numeric field's onBlur edit.
-    const current = useEditor.getState().project.cues.find((c) => c.id === cue.id) ?? cue;
+    const cues = useEditor.getState().project.cues;
+    const current = cues.find((c) => c.id === cue.id) ?? cue;
     beginGesture();
     drag.current = {
       pointer: event.pointerId,
       x: event.clientX,
       cue: structuredClone(current),
+      cues: structuredClone(cues),
       edge,
-      chord,
       scale,
     };
     event.currentTarget.setPointerCapture(event.pointerId);
@@ -93,25 +88,13 @@ export function TimingTimeline({
     if (!state || state.pointer !== event.pointerId) return;
     const delta = Math.round(((event.clientX - state.x) / state.scale) * 1000) / 1000;
     edit((p) => {
-      const i = p.cues.findIndex((c) => c.id === state.cue.id);
-      if (i < 0) return;
-      if (state.edge === 'chord') {
-        const original = state.cue.chords.find((ch) => ch.id === state.chord)!;
-        const at = clamp(original.at + delta, 0, seconds);
-        p.cues[i] =
-          Math.abs(at - original.at) < 1e-9
-            ? state.cue
-            : {
-                ...state.cue,
-                timing: 'manual',
-                confidence: 1,
-                chords: state.cue.chords.map((ch) => (ch.id === state.chord ? { ...ch, at } : ch)),
-              };
-      } else
-        p.cues[i] =
-          state.edge === 'move'
-            ? moveCue(state.cue, delta, seconds)
-            : resizeCue(state.cue, state.edge, state.cue[state.edge] + delta, seconds);
+      p.cues = retimeCue(
+        state.cues,
+        state.cue.id,
+        state.edge,
+        (state.edge === 'end' ? state.cue.end : state.cue.start) + delta,
+        seconds,
+      );
     });
   }
   function finish(event: PointerEvent<HTMLButtonElement>, cancel = false) {
@@ -122,12 +105,7 @@ export function TimingTimeline({
     if (event.currentTarget.hasPointerCapture(event.pointerId))
       event.currentTarget.releasePointerCapture(event.pointerId);
   }
-  function key(
-    event: KeyboardEvent<HTMLButtonElement>,
-    cue: Cue,
-    edge: Drag['edge'],
-    chord?: string,
-  ) {
+  function key(event: KeyboardEvent<HTMLButtonElement>, cue: Cue, edge: TimingEdge) {
     if (
       drag.current &&
       (event.key === 'Escape' ||
@@ -147,28 +125,24 @@ export function TimingTimeline({
     event.stopPropagation();
     const delta = (event.key === 'ArrowRight' ? 1 : -1) * (event.shiftKey ? 0.1 : 1 / 30);
     edit((p) => {
-      const i = p.cues.findIndex((c) => c.id === cue.id);
-      if (edge === 'chord') {
-        const ch = p.cues[i].chords.find((c) => c.id === chord)!;
-        const at = clamp(ch.at + delta, 0, seconds);
-        if (Math.abs(at - ch.at) < 1e-9) return;
-        ch.at = at;
-        p.cues[i].timing = 'manual';
-        p.cues[i].confidence = 1;
-      } else
-        p.cues[i] =
-          edge === 'move'
-            ? moveCue(p.cues[i], delta, seconds)
-            : resizeCue(p.cues[i], edge, p.cues[i][edge] + delta, seconds);
+      const current = p.cues.find((c) => c.id === cue.id);
+      if (!current) return;
+      p.cues = retimeCue(
+        p.cues,
+        cue.id,
+        edge,
+        (edge === 'end' ? current.end : current.start) + delta,
+        seconds,
+      );
     });
   }
-  const events = (cue: Cue, edge: Drag['edge'], chord?: string) => ({
-    onPointerDown: (event: PointerEvent<HTMLButtonElement>) => start(event, cue, edge, chord),
+  const events = (cue: Cue, edge: TimingEdge) => ({
+    onPointerDown: (event: PointerEvent<HTMLButtonElement>) => start(event, cue, edge),
     onPointerMove: move,
     onPointerUp: (event: PointerEvent<HTMLButtonElement>) => finish(event),
     onPointerCancel: (event: PointerEvent<HTMLButtonElement>) => finish(event, true),
     onLostPointerCapture: (event: PointerEvent<HTMLButtonElement>) => finish(event, true),
-    onKeyDown: (event: KeyboardEvent<HTMLButtonElement>) => key(event, cue, edge, chord),
+    onKeyDown: (event: KeyboardEvent<HTMLButtonElement>) => key(event, cue, edge),
   });
   return (
     <section className="timing-workspace" aria-label="Source timing timeline">
@@ -263,7 +237,7 @@ export function TimingTimeline({
               {project.cues.map((cue, i) => (
                 <div
                   key={cue.id}
-                  className={`timing-cue ${selected === cue.id ? 'selected' : ''} ${overlaps.has(cue.id) ? 'overlap' : ''}`}
+                  className={`timing-cue ${selected === cue.id ? 'selected' : ''}`}
                   style={{
                     left: cue.start * scale,
                     width: Math.max(2, (cue.end - cue.start) * scale),
@@ -272,7 +246,7 @@ export function TimingTimeline({
                   <button
                     className="timing-handle left"
                     aria-label={`Resize subtitle ${i + 1} start`}
-                    disabled={disabled}
+                    disabled={disabled || i === 0}
                     {...events(cue, 'start')}
                   />
                   <button
@@ -291,7 +265,7 @@ export function TimingTimeline({
                   <button
                     className="timing-handle right"
                     aria-label={`Resize subtitle ${i + 1} end`}
-                    disabled={disabled}
+                    disabled={disabled || i === project.cues.length - 1}
                     {...events(cue, 'end')}
                   />
                 </div>
@@ -321,11 +295,13 @@ export function TimingTimeline({
             e.preventDefault();
             const delta = Number(offset);
             if (!Number.isFinite(delta)) return;
-            const result = shiftCues(project.cues, delta, seconds);
+            const result = shiftSubtitleTimings(project.cues, delta, seconds);
             edit((p) => {
               p.cues = result.cues;
             });
-            onNotice(`Shifted all cues by ${result.applied.toFixed(3)}s within source bounds.`);
+            onNotice(
+              `Shifted subtitle boundaries by ${result.applied.toFixed(3)}s. Video edges stay fixed.`,
+            );
           }}
         >
           <label>
@@ -343,10 +319,9 @@ export function TimingTimeline({
           </Button>
         </form>
       </div>
-      <p className={overlaps.size ? 'subtle-warning timing-help' : 'muted small timing-help'}>
-        {overlaps.size
-          ? `${overlaps.size} overlapping subtitles need review. The first matching block is shown in preview.`
-          : 'Drag a whole subtitle or its edges to time all four rows together. Arrows: one frame; Shift+arrows: 0.1s. Escape cancels a drag.'}
+      <p className="muted small timing-help">
+        Drag a subtitle or its edges; neighbors follow with no gaps or overlaps. Video edges stay
+        fixed. Arrows: one frame; Shift+arrows: 0.1s. Escape cancels a drag.
       </p>
     </section>
   );

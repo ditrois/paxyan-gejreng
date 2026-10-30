@@ -37,7 +37,7 @@ import { TimingTimeline } from './components/TimingTimeline';
 import { ClipTimeline } from './components/ClipTimeline';
 import { lastClipSample, MIN_CLIP, reorderClips, trimClip } from './lib/clips';
 import { previewFrame } from './lib/framing';
-import { clamp, mergeCues, MIN_CUE, outputTimeForSource, splitCue } from './lib/timing';
+import { mergeCues, MIN_CUE, outputTimeForSource, retimeCue, splitCue } from './lib/timing';
 import {
   dimensions,
   download,
@@ -1138,25 +1138,13 @@ export default function App() {
       return;
     }
     update((next) => {
-      const cue = next.cues[index];
-      const delta = at - cue.start;
-      cue.start = at;
-      cue.end = Math.max(at + MIN_CUE, Math.min(next.source!.duration, cue.end + delta));
-      cue.chords = cue.chords.map((ch) => ({
-        ...ch,
-        at: clamp(ch.at + delta, 0, next.source!.duration),
-      }));
-      cue.timing = 'manual';
-      cue.confidence = 1;
-      if (index > 0 && next.cues[index - 1].start < at) {
-        next.cues[index - 1].end = at;
-        next.cues[index - 1].timing = 'manual';
-      }
+      next.cues = retimeCue(next.cues, next.cues[index].id, 'start', at, next.source!.duration);
     });
     setSelectedCue(p.cues[index + 1]?.id ?? null);
     setTapDone(index === p.cues.length - 1);
+    const applied = useEditor.getState().project.cues[index].start;
     notice(
-      `Marked line ${index + 1} at ${at.toFixed(3)}s${index + 1 < p.cues.length ? '. Tap T for the next line.' : '. All lines marked.'}`,
+      `Marked line ${index + 1} at ${applied.toFixed(3)}s${index + 1 < p.cues.length ? '. Tap T for the next line.' : '. All lines marked.'}`,
     );
   }
   function splitSelectedCue() {
@@ -1188,12 +1176,10 @@ export default function App() {
       next.cues.splice(index, 2, mergeCues(next.cues[index], next.cues[index + 1]));
     });
   }
-  const setCue = (cue: Cue, mutate: (c: Cue) => void) =>
+  const setCueTime = (cue: Cue, edge: 'start' | 'end', at: number) =>
     update((next) => {
-      const c = next.cues.find((x) => x.id === cue.id)!;
-      mutate(c);
-      c.timing = 'manual';
-      c.confidence = 1;
+      const seconds = next.source?.duration;
+      if (seconds) next.cues = retimeCue(next.cues, cue.id, edge, at, seconds);
     });
   const selected = Math.max(
     0,
@@ -1538,7 +1524,8 @@ export default function App() {
                   {p.cues.length ? (
                     <>
                       <p className="muted small">
-                        Source-video seconds. Edit each complete text block and its start/end time.
+                        Source-video seconds. Neighbors share boundaries, so timing edits leave no
+                        gaps or overlaps.
                       </p>
                       <div className="cue-list">
                         {p.cues.map((cue, index) => (
@@ -1599,32 +1586,22 @@ export default function App() {
                                   <NumberField
                                     label={`Subtitle ${index + 1} start`}
                                     value={cue.start}
-                                    max={cue.end - 0.01}
-                                    onCommit={(n) =>
-                                      setCue(cue, (c) => {
-                                        c.start = n;
-                                      })
-                                    }
+                                    max={p.source?.duration}
+                                    disabled={index === 0}
+                                    onCommit={(n) => setCueTime(cue, 'start', n)}
                                   />
                                   <NumberField
                                     label={`Subtitle ${index + 1} end`}
                                     value={cue.end}
-                                    min={cue.start + 0.01}
                                     max={p.source?.duration}
-                                    onCommit={(n) =>
-                                      setCue(cue, (c) => {
-                                        c.end = n;
-                                      })
-                                    }
+                                    disabled={index === p.cues.length - 1}
+                                    onCommit={(n) => setCueTime(cue, 'end', n)}
                                   />
                                 </div>
                                 <Button
                                   size="small"
-                                  onClick={() =>
-                                    setCue(cue, (c) => {
-                                      c.start = Math.min(sourceTime, c.end - 0.01);
-                                    })
-                                  }
+                                  disabled={index === 0}
+                                  onClick={() => setCueTime(cue, 'start', sourceTime)}
                                 >
                                   Set start at playhead
                                 </Button>

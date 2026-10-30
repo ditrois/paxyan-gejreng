@@ -38,9 +38,9 @@ test('local import, cue correction, edits, JSON round-trip and offline video exp
   await page.getByRole('button', { name: 'Apply lyrics', exact: true }).click();
   await expect(page.locator('.cue-card')).toHaveCount(3);
   await page.locator('.cue-card summary').first().click();
-  await page.getByLabel('Subtitle 1 start', { exact: true }).fill('0.25');
-  await page.getByLabel('Subtitle 1 start', { exact: true }).press('Tab');
-  await expect(page.getByLabel('Subtitle 1 start', { exact: true })).toHaveValue('0.25');
+  await page.getByLabel('Subtitle 1 end', { exact: true }).fill('2.25');
+  await page.getByLabel('Subtitle 1 end', { exact: true }).press('Tab');
+  await expect(page.getByLabel('Subtitle 1 end', { exact: true })).toHaveValue('2.25');
   await page.getByRole('tab', { name: 'Video', exact: true }).click();
   await page.getByRole('button', { name: '1:1', exact: true }).click();
   await page.getByLabel('Clip source start', { exact: true }).fill('0.5');
@@ -65,7 +65,9 @@ test('local import, cue correction, edits, JSON round-trip and offline video exp
   const project = JSON.parse(await readFile(jsonPath, 'utf8'));
   expect(project.aspect).toBe('1:1');
   expect(project.clips.length).toBe(2);
-  expect(project.cues[0].start).toBe(0.25);
+  expect(project.cues[0].start).toBe(0);
+  expect(project.cues[0].end).toBe(2.25);
+  expect(project.cues[1].start).toBe(2.25);
   expect(project.source.fingerprint).toBeTruthy();
   page.once('dialog', (d) => d.accept());
   await page.getByTestId('project-input').setInputFiles(jsonPath);

@@ -287,13 +287,8 @@ test('VFR cuts, drag trims, reorder and repeat match native preview, offline exp
   await page.getByLabel('Lyrics with chords').fill('[C]Across [G]every [Am]cut');
   await page.getByRole('button', { name: 'Apply lyrics', exact: true }).click();
   await page.locator('.cue-card summary').click();
-  for (const [label, value] of [
-    ['Subtitle 1 start', '.5'],
-    ['Subtitle 1 end', '4.5'],
-  ]) {
-    await page.getByLabel(label, { exact: true }).fill(value);
-    await page.getByLabel(label, { exact: true }).press('Tab');
-  }
+  await expect(page.getByLabel('Subtitle 1 start', { exact: true })).toBeDisabled();
+  await expect(page.getByLabel('Subtitle 1 end', { exact: true })).toBeDisabled();
   const original = await save(page, info.outputPath('vfr-original.json'));
   await split(page, 2);
   await split(page, 4);
@@ -354,7 +349,7 @@ test('VFR cuts, drag trims, reorder and repeat match native preview, offline exp
       }
       return { foreground, from, width: canvas.width, height: canvas.height };
     });
-    expect(mask.foreground.length > 0).toBe(sourceAt < 4.5);
+    expect(mask.foreground.length).toBeGreaterThan(0);
     samples.push({ at, color, frequency, mask });
   }
   await page.getByRole('button', { name: 'Export video', exact: true }).click();

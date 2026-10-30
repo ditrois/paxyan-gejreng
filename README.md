@@ -30,7 +30,7 @@ npm run preview
 
 1. Open a local video. Import reads metadata, generates three thumbnails and waveform peaks without uploading the file.
 2. Paste your chord sheet as written and click **Apply lyrics**. Two chord/lyric pairs stay in one four-row text component with a single start/end interval, in editor, preview and export. There is no separate chord lane, chord editor, format selector or conversion dialog. Blank lines stay in the source sheet without ending a subtitle early; headings/final incomplete blocks remain shorter. Old projects automatically open as text blocks, carry matching outer timings for review, and retain their complete original JSON as **Download original project backup**. Direct cue wording edits are retained during migration. The source sheet stays unchanged unless those saved cue edits need to be reflected.
-3. New cues initially use **estimated spacing**. Auto-sync offers on-device Whisper timing; each cue remains marked for review until aligned or manually edited. Open a cue to change source-time boundaries, text, chord positions, or chord timestamps.
+3. New cues initially use **estimated spacing**. Auto-sync offers on-device Whisper timing; each cue remains marked for review until aligned or manually edited. Open a subtitle to change its source-time boundaries or complete text block.
 4. Style the bottom overlay. In **Edited clips**, drag clips to reorder and their edges to trim. The Video panel also offers numeric trim, split, repeat, delete, aspect ratio, fit/center crop, volume/mute, and fades. Edits preserve the original source file. Undo/redo is available.
 5. Save a `.guitarproject.json` backup. Reopen it and select the original video to relink. The full-file SHA-256 identity check detects a changed source; it never silently applies timings to another video.
 6. Export using a locally supported format. MP4 requires H.264/AAC; WebM uses VP9/Opus. A format is disabled when the required encoders are missing. Audio is retained, including a silent track when muted.
@@ -56,25 +56,20 @@ Selection follows clip identity through reordering and undo. Splits/repeats crea
 
 ## Correct timing on the waveform
 
-Switch from **Edited clips** to **Lyrics & chord timing**. This view plays the original source, including sections removed from the assembled video. Source timing changes apply to every occurrence of that material in edited/repeated clips; export still uses the assembled edit list.
+Switch from **Edited clips** to **Subtitle timing**. This view plays the original source, including sections removed from the assembled video. Source timing changes apply to every occurrence in edited/repeated clips; export uses the same source intervals.
 
 - Zoom the waveform up to 64× and scroll horizontally. The waveform retains 20 ms peak detail, capped at 30,000 values; only the visible window is painted.
-- Drag a lyric block to move the line and its chord timestamps together. Drag either edge to resize the lyric interval without moving independent chord events.
-- Drag chord markers on their own lane. Focus a block/edge/chord and use arrows to adjust by one output frame, or Shift+arrows for 0.1 seconds.
-- Press Escape during a pointer drag to restore the pre-drag state. A whole drag is one undo step.
-- Select a line, play the source, and press **T** or **Tap next line** to mark its start and advance to the next line. The preceding line closes at the new start.
-- Split a selected line at the source playhead, near the nearest word boundary, or merge it with the following line. Review chord word anchors after a split. **S** splits the selected line in source timing, or the video clip in edited preview.
-- Use **Shift all** to apply one global timing offset. The applied offset is clamped uniformly to keep all events inside the source, and the actual shift is reported.
+- Drag a complete subtitle to adjust its interval. Interior blocks keep their duration and adjust both neighbors; the first and last blocks keep the video edge fixed. Drag either shared edge to resize both adjacent subtitles.
+- Focus a block or edge and use arrows for one frame, or Shift+arrows for 0.1 seconds. Numeric fields and **Set start at playhead** follow the same shared-boundary rule.
+- Subtitles always join without gaps or overlaps. The first starts at zero, the last ends at the original video's duration, and edits clamp before any block becomes shorter than 40 ms (or an equal share of a very short source). Outer-boundary controls are disabled.
+- Press Escape during a drag to restore the whole pre-drag state, including neighbors. A whole drag is one undo step.
+- Select a subtitle, play the source, and press **T** or **Tap next subtitle** to mark its start and advance. The preceding subtitle ends at that start; the first remains at zero.
+- Split a four-row subtitle between its two chord/lyric pairs at the playhead, or merge adjacent blocks up to four rows. **S** splits the selected subtitle in source timing, or the video clip in edited preview.
+- **Shift all** moves interior boundaries by one uniform offset, keeping the video edges fixed; the actual clamped shift is reported.
 
-Overlapping lines and chord events outside their parent lyric interval are highlighted for review. The first matching lyric line is shown when intervals overlap; an attached chord is visible while its parent line is active. Use a chord-only line such as `[Am]` for instrumental sections. Numeric controls remain available for precise corrections.
+Older projects with gaps or overlaps open with continuous intervals in their existing subtitle order; the next subtitle's start defines the shared boundary, clamped if necessary to keep durations positive. The complete original JSON remains downloadable as a backup. Raw text, spacing, subtitle text and clips are preserved. Automatic timing results also use continuous intervals; singing still needs review.
 
-Reapplying source text preserves the IDs and timing of unchanged lines, including repeated lines in sequence. Changes to a line or its chords require review. Direct line-text edits keep chord IDs/times and move unaffected Unicode anchors with their words. The pasted source and edited cue text are both kept in project JSON.
-
-Style includes title/key/capo, text outline, colors, background and margins. Preview and export load the same bundled Noto Sans fonts (SIL Open Font License, available at `/licenses/noto-sans-OFL.txt`). Crowded chords use stacked lanes above their word anchors. Overlong/crowded cues show visible layout warnings; text remains in the project even if a preview must reduce size or omit overflowing rows. Split these cues before a final export.
-
-Continuous text/slider edits are grouped into one undo step per field-focus session. Paused typing still autosaves. Transient pointer changes are saved after release so Escape can cancel them safely. Reload and JSON backups retain committed cue/chord times.
-
-![Source timing workspace](docs/images/timing.png)
+Reapplying source text retains matching subtitle IDs and start anchors where possible, then joins the boundaries. Direct subtitle text edits preserve the raw import sheet; both remain in portable JSON.
 
 ## Local persistence and processing
 
