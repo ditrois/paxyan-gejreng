@@ -184,6 +184,7 @@ export default function App() {
   const [ready, setReady] = useState(false);
   const [saveState, setSaveState] = useState('Starting local recovery…');
   const [showExport, setShowExport] = useState(false);
+  const [savingThumbnail, setSavingThumbnail] = useState(false);
   const [showAlign, setShowAlign] = useState(false);
   const [showLibrary, setShowLibrary] = useState(false);
   const [showHelp, setShowHelp] = useState(false);
@@ -1124,6 +1125,44 @@ export default function App() {
       }
     }
   }
+  async function saveThumbnail() {
+    if (
+      savingThumbnail ||
+      job ||
+      !info?.introFrame ||
+      !fontsReady ||
+      !p.song.title.trim() ||
+      !p.song.artist.trim()
+    )
+      return;
+    setSavingThumbnail(true);
+    const snapshot = structuredClone(p);
+    const frame = info.introFrame;
+    try {
+      await loadFonts();
+      const image = new Image();
+      image.src = frame;
+      await image.decode();
+      const canvas = document.createElement('canvas');
+      canvas.width = 1280;
+      canvas.height = 720;
+      const ctx = canvas.getContext('2d');
+      if (!ctx) throw new Error('Thumbnail rendering is unavailable.');
+      drawIntro(ctx, snapshot, image, image.naturalWidth, image.naturalHeight, 1280, 720);
+      const blob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, 'image/png'));
+      if (!blob) throw new Error('The thumbnail could not be saved. Try again.');
+      const name =
+        Array.from(snapshot.song.title.replace(/[^\p{L}\p{N} _-]/gu, ''))
+          .slice(0, 60)
+          .join('') || 'tutorial';
+      download(blob, `${name}-thumbnail.png`);
+      notice('Thumbnail PNG downloaded (1280 × 720).');
+    } catch (error) {
+      notice(explain(error));
+    } finally {
+      setSavingThumbnail(false);
+    }
+  }
   function tapNextLine() {
     if (!file || !p.source || !p.cues.length || job) return;
     if (tapDone) {
@@ -1692,7 +1731,7 @@ export default function App() {
                   <p className="muted small">
                     Song title, artist and “Tutorial Gitar” over a still from your original video.
                     Videos under 40 seconds use the middle frame; longer videos use 00:20. The intro
-                    is silent.
+                    is silent. Save the same design as a 1280 × 720 PNG for your thumbnail.
                   </p>
                   {p.source && p.source.duration < 40 && (
                     <p className="muted small">
@@ -1704,20 +1743,38 @@ export default function App() {
                       Enter the song title and artist above to complete your intro.
                     </p>
                   )}
-                  {p.intro.enabled && (
+                  <div className="row-actions">
+                    {p.intro.enabled && (
+                      <Button
+                        size="small"
+                        disabled={!file || !!job}
+                        onClick={() => {
+                          pausePlayback();
+                          modeRef.current = 'edit';
+                          setTimelineMode('edit');
+                          seek(0);
+                        }}
+                      >
+                        Preview intro
+                      </Button>
+                    )}
                     <Button
                       size="small"
-                      disabled={!file || !!job}
-                      onClick={() => {
-                        pausePlayback();
-                        modeRef.current = 'edit';
-                        setTimelineMode('edit');
-                        seek(0);
-                      }}
+                      onClick={saveThumbnail}
+                      disabled={
+                        !file ||
+                        !info?.introFrame ||
+                        !fontsReady ||
+                        !!job ||
+                        savingThumbnail ||
+                        !p.song.title.trim() ||
+                        !p.song.artist.trim()
+                      }
                     >
-                      Preview intro
+                      <Download size={13} />
+                      {savingThumbnail ? 'Saving thumbnail…' : 'Save thumbnail PNG'}
                     </Button>
-                  )}
+                  </div>
                 </Section>
                 <Section title="Make it yours">
                   <div className="preset-grid">

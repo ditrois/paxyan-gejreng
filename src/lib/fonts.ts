@@ -1,5 +1,6 @@
 import regular from '@fontsource/noto-sans/files/noto-sans-latin-600-normal.woff2?url';
 import bold from '@fontsource/noto-sans/files/noto-sans-latin-700-normal.woff2?url';
+import heavy from '@fontsource/noto-sans/files/noto-sans-latin-900-normal.woff2?url';
 import mono from '@fontsource/noto-sans-mono/files/noto-sans-mono-latin-600-normal.woff2?url';
 
 export const CANVAS_FONT = '"Chordcut Sans", Arial, sans-serif';
@@ -13,6 +14,7 @@ export function loadFonts() {
     for (const [url, weight, family] of [
       [regular, '600', 'Chordcut Sans'],
       [bold, '700', 'Chordcut Sans'],
+      [heavy, '900', 'Chordcut Sans'],
       [mono, '600', 'Chordcut Mono'],
     ]) {
       const absolute = new URL(url, self.location.href).href;

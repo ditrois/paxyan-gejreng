@@ -189,7 +189,7 @@ test('wide text warns and fonts remain available for offline export', async ({ p
   await expect(page.getByRole('alert').filter({ hasText: 'very wide' })).toBeVisible();
   expect(
     await page.evaluate(async () => (await (await caches.open('chordcut-fonts-v1')).keys()).length),
-  ).toBe(3);
+  ).toBe(4);
   await page.getByRole('button', { name: 'Export video', exact: true }).click();
   await page.getByLabel('Export format', { exact: true }).selectOption('webm');
   await expect(page.getByRole('button', { name: 'Export WEBM', exact: true })).toBeEnabled();
