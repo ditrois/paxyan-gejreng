@@ -97,7 +97,7 @@ describe('tutorial intro contract', () => {
           .filter((r) => r.role === 'label')
           .map((r) => r.text)
           .join(''),
-      ).toBe('Tutorial Gitar');
+      ).toBe('Tutorial Chord Gitar');
       expect(
         rows.every(
           (r) =>
