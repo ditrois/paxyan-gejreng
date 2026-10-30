@@ -243,30 +243,44 @@ export interface LyricImport {
   metadata: Partial<Project['song']>;
   review: boolean;
 }
-// Recognize boundaries only: these rows remain literal text, never chord events.
+// Classification chooses text boundaries only; no chord events are extracted.
 const instrumentalLabel =
-  /^\s*(?:intro|outro|int\.?|interlude|instrumental|musik|music|melodi|melody|solo)(?=\s|:|$)\s*(.*)$/i;
+  /^\s*[\[(]?\s*(?:intro|outro|int\.?|interlude|instrumental|musik|music|melodi|melody|solo|ending|coda|tab)\s*[\])]?\s*(?=:|$|[A-G(])/i;
 const sectionHeading =
-  /^\s*(?:(?:reff|chorus|verse|bridge)(?:\s+\d+)?\s*(?::.*)?|kembali ke reff)\s*$/i;
+  /^\s*[\[(]?\s*(?:(?:reff|refrein|refrain|chorus|verse|bridge)(?:\s*(?:\d+|[ivx]+))?|spoke|spoken)\s*[\])]?\s*(?::.*)?$/i;
+const noteRow = (line: string) =>
+  /^\s*(?:capo\b|catatan\s*:|tuning\s*:|kembali ke\b|(?:ulang(?:i)?|repeat)\s+(?:ke\s+)?(?:reff|chorus)\b)/i.test(
+    line,
+  ) ||
+  /^\s*[-=_]{3,}\s*$/.test(line) ||
+  /^[\s[\]()=*-]*(?:original\s+chords?|chord\s+(?:asli|original)|kunci\s+asli)[\s[\]()=*-]*$/i.test(
+    line,
+  );
 const chordOnlyRow = (line: string) => {
   const tokens = line
     .trim()
     .split(/[\s|,;.:…–—-]+/)
     .filter(Boolean);
-  return (
-    tokens.length > 0 &&
-    tokens.every(
-      (token) =>
-        isChord(token) ||
-        (token.startsWith('(') && token.endsWith(')') && isChord(token.slice(1, -1))),
-    )
-  );
+  let chords = 0;
+  const valid = tokens.every((token) => {
+    const wrapped =
+      (token.startsWith('(') && token.endsWith(')')) ||
+      (token.startsWith('[') && token.endsWith(']'));
+    const value = wrapped ? token.slice(1, -1) : token;
+    if (isChord(value)) {
+      chords++;
+      return true;
+    }
+    return /^(?:\d+x|x\d+)$/i.test(value);
+  });
+  return valid && chords > 0;
 };
+const tabRow = (line: string) => /^\s*(?:[eBGDAE]\s*[|:]|\|)[\d\s|:./\-hpbr~x^()=]+$/i.test(line);
 const instrumentalHeading = (line: string) => {
   const match = instrumentalLabel.exec(line);
-  // A lyric such as "music brings us home" is ordinary text. A colon makes
-  // a heading explicit; otherwise accept only a bare label or chord payload.
-  return !!match && (!match[1] || match[1].startsWith(':') || chordOnlyRow(match[1]));
+  if (!match) return false;
+  const rest = line.slice(match[0].length);
+  return !rest || rest.startsWith(':') || chordOnlyRow(rest);
 };
 export function parseTextSubtitles(raw: string, seconds: number): LyricImport {
   const blocks: string[] = [];
@@ -275,40 +289,61 @@ export function parseTextSubtitles(raw: string, seconds: number): LyricImport {
     if (rows.length) blocks.push(rows.join('\n'));
     rows = [];
   };
-  const lines = raw.split(/\r\n|\r|\n/);
-  for (let i = 0; i < lines.length; i++) {
+  const append = (unit: string[]) => {
+    if (rows.length + unit.length > 4) flush();
+    for (const line of unit) {
+      rows.push(line);
+      if (rows.length === 4) flush();
+    }
+    if (unit.length > 4) flush();
+  };
+  // Blank spacing stays verbatim in sourceText. Units may cross separators so
+  // a blank between every chord and lyric does not create a one-pair subtitle.
+  const lines = raw.split(/\r\n|\r|\n/).filter((line) => line.trim());
+  const boundary = (line: string) =>
+    instrumentalHeading(line) || sectionHeading.test(line) || noteRow(line);
+  const lyricRow = (line: string) => !boundary(line) && !chordOnlyRow(line) && !tabRow(line);
+  for (let i = 0; i < lines.length;) {
     const line = lines[i];
-    // Paragraph spacing belongs to the unchanged source sheet, not to the
-    // subtitle row budget. A blank between pairs must not create a one-pair cue.
-    if (!line.trim()) continue;
     if (instrumentalHeading(line)) {
       flush();
-      rows.push(line);
-      // Continuations belong to this instrumental section, not the next verse.
-      // Stop before a chord row followed by lyrics, even with no blank separator.
-      while (i + 1 < lines.length && chordOnlyRow(lines[i + 1])) {
-        const following = lines[i + 2];
-        if (
-          following?.trim() &&
-          !chordOnlyRow(following) &&
-          !instrumentalHeading(following) &&
-          !sectionHeading.test(following)
-        )
-          break;
-        rows.push(lines[++i]);
-        if (rows.length === 4) flush();
+      append([line]);
+      i++;
+      while (i < lines.length && (chordOnlyRow(lines[i]) || tabRow(lines[i]))) {
+        // The final chord row before lyrics belongs to the next verse.
+        if (chordOnlyRow(lines[i]) && lines[i + 1] && lyricRow(lines[i + 1])) break;
+        append([lines[i++]]);
       }
       flush();
-      continue;
-    }
-    // Other section labels stand alone. Never expand repeats or rewrite text.
-    if (sectionHeading.test(line)) {
+    } else if (sectionHeading.test(line) || noteRow(line)) {
       flush();
-      blocks.push(line);
-      continue;
+      const notes = [lines[i++]];
+      while (i < lines.length && noteRow(lines[i])) notes.push(lines[i++]);
+      append(notes);
+      flush();
+    } else if (chordOnlyRow(line) && lines[i + 1] && lyricRow(lines[i + 1])) {
+      // Keep a chord and its wrapped lyric run atomic where it fits. Packing
+      // raw rows in fours could strand the next chord at the end of a block.
+      const unit = [lines[i++]];
+      while (i < lines.length && lyricRow(lines[i])) unit.push(lines[i++]);
+      append(unit);
+    } else {
+      // Unlabelled instrumentals and unchorded text are separate runs, not
+      // extra rows to borrow from the following two complete lyric pairs.
+      flush();
+      const instrumental = chordOnlyRow(line) || tabRow(line);
+      const run: string[] = [];
+      do {
+        run.push(lines[i++]);
+        if (i >= lines.length || boundary(lines[i])) break;
+        if (instrumental) {
+          if (!chordOnlyRow(lines[i]) && !tabRow(lines[i])) break;
+          if (chordOnlyRow(lines[i]) && lines[i + 1] && lyricRow(lines[i + 1])) break;
+        } else if (!lyricRow(lines[i])) break;
+      } while (true);
+      append(run);
+      flush();
     }
-    rows.push(line);
-    if (rows.length === 4) flush();
   }
   flush();
   if (blocks.length > 1500 || blocks.some((text) => text.length > 4000))

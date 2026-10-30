@@ -257,3 +257,68 @@ test('multiline instrumental sections keep their own literal rows in preview, JS
     expect(intersection / union, `instrumental/verse export at ${mask.at}s`).toBeGreaterThan(0.8);
   }
 });
+
+test('unlabelled instrumentals, wrapped lyrics and notes keep complete units on reopen', async ({
+  page,
+}, info) => {
+  const run = 'G D\nEm C\nD G';
+  const a = 'C\nFirst words\ncontinued words',
+    b = 'G\nNext words\ncontinued again';
+  const divider = '--------------\n[[[ORIGINAL CHORD]]]\n--------------';
+  const verse = 'F C\nThird words\nDm G\nFourth words';
+  const expected = ['Capo ♪ fret 2', run, '(Reff II)', a, b, divider, verse];
+  const raw = expected.join('\n\n');
+  page.on('dialog', (d) => d.accept());
+  await page.goto('/');
+  await page.getByTestId('video-input').setInputFiles(path.resolve('tests/fixtures/source.webm'));
+  await expect(page.getByText('Video opened.', { exact: false })).toBeVisible();
+  await page.getByLabel('Lyrics with chords').fill(raw);
+  await page.getByRole('button', { name: 'Apply lyrics', exact: true }).click();
+  await expect(page.locator('.cue-card')).toHaveCount(expected.length);
+  const download = page.waitForEvent('download');
+  await page.getByRole('button', { name: 'Save project', exact: true }).click();
+  const file = info.outputPath('wrapped.json');
+  await (await download).saveAs(file);
+  const p = JSON.parse(await readFile(file, 'utf8'));
+  expect(p.lyrics).toBe(raw);
+  expect(p.cues.map((c: { text: string }) => c.text)).toEqual(expected);
+  // A former automatic four-row import contains the same ordered row stream,
+  // but its old chunk boundaries split pairs. It must repair without data loss.
+  const rows = raw.split('\n').filter((r) => r.trim());
+  const chunks = Array.from({ length: Math.ceil(rows.length / 4) }, (_, i) =>
+    rows.slice(i * 4, i * 4 + 4).join('\n'),
+  );
+  const old = {
+    ...p,
+    cues: chunks.map((text, i) => ({
+      ...p.cues[0],
+      id: 'legacy-' + i,
+      text,
+      start: (i * p.source.duration) / chunks.length,
+      end: ((i + 1) * p.source.duration) / chunks.length,
+    })),
+  };
+  await page.getByTestId('project-input').setInputFiles({
+    name: 'legacy.json',
+    mimeType: 'application/json',
+    buffer: Buffer.from(JSON.stringify(old)),
+  });
+  await expect(page.getByText('Project opened.', { exact: false })).toBeVisible();
+  await expect(page.locator('.cue-card')).toHaveCount(expected.length);
+  const repairedEvent = page.waitForEvent('download');
+  await page.getByRole('button', { name: 'Save project', exact: true }).click();
+  const repairedFile = info.outputPath('repaired.json');
+  await (await repairedEvent).saveAs(repairedFile);
+  const repaired = JSON.parse(await readFile(repairedFile, 'utf8'));
+  expect(repaired.cues.map((c: { text: string }) => c.text)).toEqual(expected);
+  expect(repaired.lyrics).toBe(raw);
+  expect(JSON.parse(repaired.originalProject)).toEqual(old);
+  repaired.cues.forEach((c: { start: number; end: number }, i: number) => {
+    if (i) expect(c.start).toBe(repaired.cues[i - 1].end);
+    expect(c.end).toBeGreaterThan(c.start);
+  });
+  await expect(page.locator('.save-status')).toHaveText('Saved on this device');
+  await page.reload();
+  await expect(page.getByLabel('Lyrics with chords')).toHaveValue(raw);
+  await expect(page.locator('.cue-card')).toHaveCount(expected.length);
+});
