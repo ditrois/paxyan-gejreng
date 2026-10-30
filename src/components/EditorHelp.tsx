@@ -11,7 +11,9 @@ export function EditorHelp() {
         start/end interval. Spaces and indentation stay together in preview and export. Blank lines
         stay in your source sheet without ending a subtitle early; headings and final incomplete
         blocks remain shorter. Intro, melody/music and outro sections keep their chord-only
-        continuation rows together, up to four rows, without shifting the following verse. Older
+        continuation rows together, up to four rows, without shifting the following verse. Wrapped
+        lyric lines stay with their chord; capo notes, spoken labels and key-version separators keep
+        their own blocks. Unlabelled instrumentals stay apart from the following verse. Older
         projects open as text blocks automatically. Their complete original is kept as a
         downloadable backup. Matching outer timings are carried over and marked for review. There is
         no separate chord editor or format selection. Apply lyrics updates blocks directly.

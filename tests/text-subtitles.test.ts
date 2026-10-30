@@ -8,6 +8,76 @@ import { reconcileCues } from '../src/lib/lyric-edit';
 const first = 'C\u00a0               G\n  First lyric row  \nAm\tEm\nSecond lyric row';
 const second = 'F             C\nThird lyric row\nDm            G\nFourth lyric row';
 describe('plain text subtitle blocks', () => {
+  it('separates unlabelled instrumental runs before packing two complete lyric pairs', () => {
+    const instrumental = 'G D\nEm C\nD G';
+    const raw = instrumental + '\n\n' + first + '\n\n' + second;
+    expect(parseTextSubtitles(raw, 9).cues.map((c) => c.text)).toEqual([
+      instrumental,
+      first,
+      second,
+    ]);
+  });
+  it('keeps wrapped lyric runs with their chord instead of stranding the next chord', () => {
+    const a = 'C\nFirst words\ncontinued words',
+      b = 'G\nNext words\ncontinued again';
+    const raw = a + '\n\n' + b + '\n\n' + first;
+    expect(parseTextSubtitles(raw, 9).cues.map((c) => c.text)).toEqual([a, b, first]);
+  });
+  it('keeps a standalone repeat instruction with its lyric run rather than treating it as a chord', () => {
+    const unit = 'G#/C\nFirst words\ncontinued words\n(2x)';
+    expect(parseTextSubtitles(unit + '\n' + first, 6).cues.map((c) => c.text)).toEqual([
+      unit,
+      first,
+    ]);
+  });
+  it('isolates capo notes, spoken labels and original-key dividers without changing text', () => {
+    const dividers = '   --------------\n[[[ORIGINAL CHORD]]]\n   --------------';
+    const raw = ['Capo ♪ fret 2', '(spoke)', 'A spoken phrase', first, dividers, second].join(
+      '\n\n',
+    );
+    const result = parseTextSubtitles(raw, 18);
+    expect(result.sourceText).toBe(raw);
+    expect(result.cues.map((c) => c.text)).toEqual([
+      'Capo ♪ fret 2',
+      '(spoke)',
+      'A spoken phrase',
+      first,
+      dividers,
+      second,
+    ]);
+  });
+  it('recognizes numbered and wrapped section labels before a full verse', () => {
+    for (const label of ['(Reff II)', '[Verse 2]', 'Reff2:', 'Chorus IV :', 'Refrein :'])
+      expect(parseTextSubtitles(label + '\n' + first, 6).cues.map((c) => c.text)).toEqual([
+        label,
+        first,
+      ]);
+  });
+  it('retains chord extensions, repeats and tablature in their instrumental section', () => {
+    const intro = 'Intro : C(add9) G (2x)\n        Am F';
+    const tab = 'Tab :\ne|--0--|\nB|--1--|\nG|--0--|';
+    expect(
+      parseTextSubtitles(intro + '\n' + tab + '\n' + first, 9).cues.map((c) => c.text),
+    ).toEqual([intro, tab, first]);
+  });
+  it('keeps unchorded text apart from the following two lyric pairs', () => {
+    const voice = 'A quiet voice\nA second phrase\nA final phrase';
+    expect(parseTextSubtitles(voice + '\n' + first, 6).cues.map((c) => c.text)).toEqual([
+      voice,
+      first,
+    ]);
+  });
+  it('bounds an oversized lyric run without dropping rows or borrowing the following pair', () => {
+    const raw =
+      'C\nFirst words\ncontinuation one\ncontinuation two\ncontinuation three\ncontinuation four\nG\nNext words';
+    const result = parseTextSubtitles(raw, 9);
+    expect(result.cues.map((c) => c.text)).toEqual([
+      'C\nFirst words\ncontinuation one\ncontinuation two',
+      'continuation three\ncontinuation four',
+      'G\nNext words',
+    ]);
+    expect(result.cues.flatMap((c) => c.text.split('\n'))).toEqual(raw.split('\n'));
+  });
   it('keeps multiline intro/outro and Int./Musik continuations apart from complete lyric pairs', () => {
     const intro = 'Intro : G D C G Em C G..\n        G D C G Em C G..';
     const verse = 'G         D\nFirst words\nEm        C\nNext words';
