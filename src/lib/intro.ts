@@ -78,13 +78,13 @@ export function introLayout(p: Project, w: number, h: number, measure: Measure) 
   const badge = {
     x,
     y: top,
-    width: measure('Tutorial Gitar', labelSize, 700) + 44 * scale,
+    width: measure('Tutorial Chord Gitar', labelSize, 700) + 44 * scale,
     height: badgeHeight,
   };
   const rows: Row[] = [
     {
       role: 'label',
-      text: 'Tutorial Gitar',
+      text: 'Tutorial Chord Gitar',
       size: labelSize,
       weight: 700,
       color: '#15200d',
