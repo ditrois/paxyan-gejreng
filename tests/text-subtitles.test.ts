@@ -8,6 +8,67 @@ import { reconcileCues } from '../src/lib/lyric-edit';
 const first = 'C\u00a0               G\n  First lyric row  \nAm\tEm\nSecond lyric row';
 const second = 'F             C\nThird lyric row\nDm            G\nFourth lyric row';
 describe('plain text subtitle blocks', () => {
+  it('keeps multiline intro/outro and Int./Musik continuations apart from complete lyric pairs', () => {
+    const intro = 'Intro : G D C G Em C G..\n        G D C G Em C G..';
+    const verse = 'G         D\nFirst words\nEm        C\nNext words';
+    const interlude = 'Int. G D C G Em C G..';
+    const music =
+      'Musik : G D C G Em C G..\n        G D C G Em C G..\n        D..C..G..G..\n        D..C..G..G..\n        D..C..G D Em..\n        C..D..G..C-C D-D';
+    const outro = 'Outro : G D C G Em C G..\n        G D C G Em C G..';
+    const raw = [intro, verse, interlude, verse, music, verse, outro, verse].join('\n\n');
+    const result = parseTextSubtitles(raw, 27);
+    expect(result.sourceText).toBe(raw);
+    expect(result.cues.map((c) => c.text)).toEqual([
+      intro,
+      verse,
+      interlude,
+      verse,
+      music.split('\n').slice(0, 4).join('\n'),
+      music.split('\n').slice(4).join('\n'),
+      verse,
+      outro,
+      verse,
+    ]);
+    expect(
+      result.cues.every(
+        (c) => c.textBlock && c.chords.length === 0 && c.text.split('\n').length <= 4,
+      ),
+    ).toBe(true);
+    expect(result.cues.flatMap((c) => c.text.split('\n'))).toEqual(
+      raw.split('\n').filter((s) => s.trim()),
+    );
+  });
+
+  it('does not consume the next verse chord row when instrumental text has no blank separator', () => {
+    const intro = 'Intro : G D..\n        C G..';
+    const verse = 'G D\nFirst words\nEm C\nNext words';
+    expect(parseTextSubtitles(intro + '\n' + verse, 6).cues.map((c) => c.text)).toEqual([
+      intro,
+      verse,
+    ]);
+    expect(parseTextSubtitles('Int. G D..\n' + verse, 6).cues.map((c) => c.text)).toEqual([
+      'Int. G D..',
+      verse,
+    ]);
+  });
+
+  it('preserves decorated chord-only instrumental rows without extracting or rewriting symbols', () => {
+    const section = 'Instrumental : G\r\n  G -D/F# Em..\r\n  C D (G)\r\n  C-C D-D';
+    const result = parseTextSubtitles(section, 4);
+    expect(result.sourceText).toBe(section);
+    expect(result.cues.map((c) => c.text)).toEqual([section.replaceAll('\r', '')]);
+  });
+  it('recognizes melody labels without treating lyric sentences beginning with music as headings', () => {
+    for (const label of ['Melody', 'Melodi', 'Solo', 'Music']) {
+      const intro = `${label} : G D..\n        C G..`;
+      const verse = 'G D\nmusic brings us home\nEm C\nmelodi dalam hati';
+      expect(parseTextSubtitles(intro + '\n\n' + verse, 6).cues.map((c) => c.text)).toEqual([
+        intro,
+        verse,
+      ]);
+    }
+  });
+
   it('groups two pairs without extracting notes or changing the source', () => {
     const raw = first + '\n\n' + second + '\n\nReff :\n C G\nLast lyric';
     const result = parseTextSubtitles(raw, 12);
