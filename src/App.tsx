@@ -1480,7 +1480,7 @@ export default function App() {
                     id="lyric-input"
                     className="lyric-input"
                     placeholder={
-                      'C                         G\nA little light across the water\nAm                      F\nA melody to bring us home'
+                      'C   G             Em   Am\nselamat tinggal masa lalu..\n     F         G        C G\nne suba ngae kenehe metatu..'
                     }
                     wrap="off"
                     maxLength={100000}
