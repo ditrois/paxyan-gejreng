@@ -132,3 +132,128 @@ test('plain four-row text blocks stay together in editor, JSON, recovery and off
   }
   expect(intersection / union).toBeGreaterThan(0.75);
 });
+
+test('multiline instrumental sections keep their own literal rows in preview, JSON and offline export', async ({
+  page,
+  context,
+}, info) => {
+  const intro = 'Intro : G D C G Em C G..\n        G D C G Em C G..';
+  const verse = 'G         D\nFirst verse words\nEm        C\nSecond lyric words';
+  const interlude = 'Int. G D C G Em C G..';
+  const music =
+    'Musik : G D C G Em C G..\n        G D C G Em C G..\n        D..C..G..G..\n        D..C..G..G..\n        D..C..G D Em..\n        C..D..G..C-C D-D';
+  const outro = 'Outro : G D C G Em C G..\n        G D C G Em C G..';
+  const raw = [intro, verse, interlude, verse, music, verse, outro, verse].join('\n\n');
+  const expected = [
+    intro,
+    verse,
+    interlude,
+    verse,
+    music.split('\n').slice(0, 4).join('\n'),
+    music.split('\n').slice(4).join('\n'),
+    verse,
+    outro,
+    verse,
+  ];
+  await page.addInitScript(() => {
+    Object.defineProperty(window, 'showSaveFilePicker', { value: undefined });
+    indexedDB.open = () => {
+      throw Error('No database');
+    };
+  });
+  await page.goto('/');
+  await page.getByTestId('video-input').setInputFiles(path.resolve('tests/fixtures/source.webm'));
+  await expect(page.getByText('Video opened.', { exact: false })).toBeVisible();
+  await page.getByLabel('Lyrics with chords').fill(raw);
+  await page.getByRole('button', { name: 'Apply lyrics', exact: true }).click();
+  await expect(page.locator('.cue-card')).toHaveCount(expected.length);
+  const download = page.waitForEvent('download');
+  await page.getByRole('button', { name: 'Save project', exact: true }).click();
+  const file = info.outputPath('instrumentals.json');
+  await (await download).saveAs(file);
+  const project = JSON.parse(await readFile(file, 'utf8'));
+  expect(project.lyrics).toBe(raw);
+  expect(project.cues.map((c: { text: string }) => c.text)).toEqual(expected);
+  expect(
+    project.cues.every(
+      (c: { textBlock: boolean; chords: unknown[] }) => c.textBlock && !c.chords.length,
+    ),
+  ).toBe(true);
+  project.cues.forEach((c: { start: number; end: number }, i: number) => {
+    if (i) expect(c.start).toBe(project.cues[i - 1].end);
+  });
+  await page.getByRole('button', { name: 'Subtitle timing', exact: true }).click();
+  const samples = [];
+  for (const index of [0, 1, 4, 7, 8]) {
+    const at = Number((project.cues[index].start + 0.1).toFixed(2));
+    await page.getByLabel('Playhead', { exact: true }).fill(String(at));
+    await expect
+      .poll(() => page.locator('video').evaluate((v) => (v as HTMLVideoElement).currentTime))
+      .toBeCloseTo(at, 2);
+    await expect(page.locator('.cue-card.cue-active')).toHaveCount(1);
+    await page.waitForTimeout(80);
+    const mask = await page.locator('.video-stage canvas').evaluate((node) => {
+      const c = node as HTMLCanvasElement,
+        data = c.getContext('2d')!.getImageData(0, 0, c.width, c.height).data;
+      const pixels: number[] = [],
+        box: number[] = [],
+        ys = new Set<number>();
+      for (let i = 0; i < data.length; i += 4) {
+        if (data[i + 3] > 100) box.push(i / 4);
+        if (data[i] > 180 && data[i + 1] > 180 && data[i + 2] > 90 && data[i + 3] > 100) {
+          pixels.push(i / 4);
+          ys.add(Math.floor(i / 4 / c.width));
+        }
+      }
+      let groups = 0,
+        previous = -2;
+      for (const y of [...ys].sort((a, b) => a - b)) {
+        if (y > previous + 1) groups++;
+        previous = y;
+      }
+      return { pixels, box, groups };
+    });
+    expect(mask.groups).toBe(expected[index].split('\n').length);
+    samples.push({ at, ...mask });
+  }
+  await page.getByRole('button', { name: 'Export video', exact: true }).click();
+  await page.getByLabel('Export format', { exact: true }).selectOption('webm');
+  await expect(page.getByRole('button', { name: 'Export WEBM', exact: true })).toBeEnabled();
+  await context.setOffline(true);
+  const event = page.waitForEvent('download');
+  await page.getByRole('button', { name: 'Export WEBM', exact: true }).click();
+  const output = info.outputPath('instrumentals.webm');
+  await (await event).saveAs(output);
+  for (const mask of samples) {
+    const frame = execFileSync(
+      'ffmpeg',
+      [
+        '-v',
+        'error',
+        '-ss',
+        String(mask.at),
+        '-i',
+        output,
+        '-frames:v',
+        '1',
+        '-f',
+        'rawvideo',
+        '-pix_fmt',
+        'rgb24',
+        '-',
+      ],
+      { maxBuffer: 8 * 1024 ** 2 },
+    );
+    const wanted = new Set(mask.pixels);
+    let intersection = 0,
+      union = wanted.size;
+    for (const pixel of mask.box) {
+      const n = pixel * 3;
+      if (frame[n] > 180 && frame[n + 1] > 180 && frame[n + 2] > 90) {
+        if (wanted.has(pixel)) intersection++;
+        else union++;
+      }
+    }
+    expect(intersection / union, `instrumental/verse export at ${mask.at}s`).toBeGreaterThan(0.8);
+  }
+});

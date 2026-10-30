@@ -243,6 +243,31 @@ export interface LyricImport {
   metadata: Partial<Project['song']>;
   review: boolean;
 }
+// Recognize boundaries only: these rows remain literal text, never chord events.
+const instrumentalLabel =
+  /^\s*(?:intro|outro|int\.?|interlude|instrumental|musik|music|melodi|melody|solo)(?=\s|:|$)\s*(.*)$/i;
+const sectionHeading =
+  /^\s*(?:(?:reff|chorus|verse|bridge)(?:\s+\d+)?\s*(?::.*)?|kembali ke reff)\s*$/i;
+const chordOnlyRow = (line: string) => {
+  const tokens = line
+    .trim()
+    .split(/[\s|,;.:…–—-]+/)
+    .filter(Boolean);
+  return (
+    tokens.length > 0 &&
+    tokens.every(
+      (token) =>
+        isChord(token) ||
+        (token.startsWith('(') && token.endsWith(')') && isChord(token.slice(1, -1))),
+    )
+  );
+};
+const instrumentalHeading = (line: string) => {
+  const match = instrumentalLabel.exec(line);
+  // A lyric such as "music brings us home" is ordinary text. A colon makes
+  // a heading explicit; otherwise accept only a bare label or chord payload.
+  return !!match && (!match[1] || match[1].startsWith(':') || chordOnlyRow(match[1]));
+};
 export function parseTextSubtitles(raw: string, seconds: number): LyricImport {
   const blocks: string[] = [];
   let rows: string[] = [];
@@ -250,17 +275,34 @@ export function parseTextSubtitles(raw: string, seconds: number): LyricImport {
     if (rows.length) blocks.push(rows.join('\n'));
     rows = [];
   };
-  for (const line of raw.split(/\r\n|\r|\n/)) {
+  const lines = raw.split(/\r\n|\r|\n/);
+  for (let i = 0; i < lines.length; i++) {
+    const line = lines[i];
     // Paragraph spacing belongs to the unchanged source sheet, not to the
     // subtitle row budget. A blank between pairs must not create a one-pair cue.
     if (!line.trim()) continue;
-    // Keep standalone section/instrumental headings as text without consuming
-    // a row from the following two chord/lyric pairs. Never expand repeats.
-    if (
-      /^\s*(?:(?:intro|outro|reff|chorus|verse|bridge)(?:\s+\d+)?\s*(?::.*)?|kembali ke reff)\s*$/i.test(
-        line,
-      )
-    ) {
+    if (instrumentalHeading(line)) {
+      flush();
+      rows.push(line);
+      // Continuations belong to this instrumental section, not the next verse.
+      // Stop before a chord row followed by lyrics, even with no blank separator.
+      while (i + 1 < lines.length && chordOnlyRow(lines[i + 1])) {
+        const following = lines[i + 2];
+        if (
+          following?.trim() &&
+          !chordOnlyRow(following) &&
+          !instrumentalHeading(following) &&
+          !sectionHeading.test(following)
+        )
+          break;
+        rows.push(lines[++i]);
+        if (rows.length === 4) flush();
+      }
+      flush();
+      continue;
+    }
+    // Other section labels stand alone. Never expand repeats or rewrite text.
+    if (sectionHeading.test(line)) {
       flush();
       blocks.push(line);
       continue;

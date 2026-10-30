@@ -10,10 +10,11 @@ export function EditorHelp() {
         Each subtitle keeps two chord/lyric pairs together as one four-row text block, with one
         start/end interval. Spaces and indentation stay together in preview and export. Blank lines
         stay in your source sheet without ending a subtitle early; headings and final incomplete
-        blocks remain shorter. Older projects open as text blocks automatically. Their complete
-        original is kept as a downloadable backup. Matching outer timings are carried over and
-        marked for review. There is no separate chord editor or format selection. Apply lyrics
-        updates blocks directly.
+        blocks remain shorter. Intro, melody/music and outro sections keep their chord-only
+        continuation rows together, up to four rows, without shifting the following verse. Older
+        projects open as text blocks automatically. Their complete original is kept as a
+        downloadable backup. Matching outer timings are carried over and marked for review. There is
+        no separate chord editor or format selection. Apply lyrics updates blocks directly.
       </p>
       <p>
         Timing boundaries are shared: moving or resizing a subtitle adjusts its neighbors, with no
