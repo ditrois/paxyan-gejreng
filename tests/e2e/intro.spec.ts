@@ -123,7 +123,9 @@ for (const { sampleRate, seconds, capture } of [
       { id: 'repeat', start: 2, end: 3 },
     ];
     p.audio = { muted: false, volume: 0.5, fadeIn: 0.4, fadeOut: 0.4 };
-    p.song.show = false;
+    p.song.show = true; // Legacy metadata cannot restore the removed corner overlay.
+    p.song.key = 'C';
+    p.song.capo = 2;
     await writeFile(manifest, JSON.stringify(p));
     await page.getByTestId('project-input').setInputFiles(manifest);
     await page.getByTestId('video-input').setInputFiles(source);
@@ -174,6 +176,19 @@ for (const { sampleRate, seconds, capture } of [
         )
         .toBeCloseTo(input, 2);
     }
+    await expect
+      .poll(() =>
+        page.locator('.video-stage canvas').evaluate((node) => {
+          const c = node as HTMLCanvasElement;
+          const top = c
+            .getContext('2d')!
+            .getImageData(0, 0, c.width, Math.floor(c.height * 0.15)).data;
+          return top.some((value, i) => i % 4 === 3 && value > 0);
+        }),
+      )
+      .toBe(false);
+    await page.getByRole('tab', { name: 'Style', exact: true }).click();
+    await expect(page.getByLabel('Show song details', { exact: true })).toHaveCount(0);
     await page.getByRole('button', { name: 'Subtitle timing', exact: true }).click();
     await expect(page.getByLabel('Playhead', { exact: true })).toHaveAttribute(
       'max',
@@ -220,6 +235,18 @@ for (const { sampleRate, seconds, capture } of [
     expect(pixel(a)[1]).toBeGreaterThan(pixel(a)[0] * 2);
     expect(pixel(b)).toEqual(pixel(a));
     expect(pixel(body)[0]).toBeGreaterThan(pixel(body)[1] * 2);
+    let topWhite = 0,
+      bottomWhite = 0;
+    for (let y = 0; y < 720; y++)
+      for (let x = 0; x < 1280; x++) {
+        const i = (y * 1280 + x) * 3;
+        if (body[i] > 190 && body[i + 1] > 190 && body[i + 2] > 190) {
+          if (y < 100) topWhite++;
+          if (y > 420) bottomWhite++;
+        }
+      }
+    expect(topWhite).toBe(0);
+    expect(bottomWhite).toBeGreaterThan(100);
     const mask = new Set(expected);
     let intersection = 0,
       union = mask.size;

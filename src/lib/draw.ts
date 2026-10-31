@@ -25,22 +25,6 @@ export function drawOverlay(ctx: Context, p: Project, sourceTime: number, w: num
   const scale = h / 720;
   ctx.save();
   ctx.textBaseline = 'alphabetic';
-  if (p.song.show && (p.song.title || p.song.key || p.song.capo)) {
-    ctx.font = `600 ${20 * scale}px ${CANVAS_FONT}`;
-    ctx.fillStyle = '#ffffff';
-    ctx.strokeStyle = '#000000';
-    ctx.lineWidth = 3 * scale;
-    let text = [
-      p.song.title,
-      p.song.key ? `Key: ${p.song.key}` : '',
-      p.song.capo ? `Capo: ${p.song.capo}` : '',
-    ]
-      .filter(Boolean)
-      .join(' · ');
-    while (ctx.measureText(text).width > w * 0.9 && text.length > 1) text = text.slice(0, -2) + '…';
-    ctx.strokeText(text, w * 0.05, 35 * scale);
-    ctx.fillText(text, w * 0.05, 35 * scale);
-  }
   const cue = p.cues.find(
     (c, i) =>
       sourceTime >= c.start &&

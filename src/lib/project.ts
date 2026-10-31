@@ -49,7 +49,7 @@ export const projectSchema = z
         capo: z.number().int().min(0).max(24),
         show: z.boolean(),
       })
-      .default({ title: '', artist: '', key: '', capo: 0, show: true }),
+      .default({ title: '', artist: '', key: '', capo: 0, show: false }),
     intro: z.object({ enabled: z.boolean() }).default({ enabled: false }),
     source: z
       .object({
@@ -141,7 +141,7 @@ export function newProject(): Project {
     id: id(),
     name: 'Untitled session',
     revision: 0,
-    song: { title: '', artist: '', key: '', capo: 0, show: true },
+    song: { title: '', artist: '', key: '', capo: 0, show: false },
     intro: { enabled: true },
     source: null,
     lyrics: '',
