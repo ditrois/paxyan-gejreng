@@ -113,3 +113,5 @@ See the [workflow/screens](docs/product.md), [project format](docs/project-forma
 - The supported codec path is checked at runtime. Tested WebM output is documented; broad H.264/AAC/HEVC/VFR/rotation/device coverage remains open.
 - Subtitle timing is manual. Estimated spacing is a starting point and must be checked against the performance.
 - Static hosting must serve the generated modules/fonts with correct MIME types and adequate asset limits. The build rejects assets larger than 25 MiB. See the static [release/rollback guide](docs/release.md).
+
+Song details appear on the intro/thumbnail. The tutorial body has no top-left title/key/capo overlay, including when an older project contains `song.show: true`. Bottom subtitle text, including pasted capo notes, is unchanged.

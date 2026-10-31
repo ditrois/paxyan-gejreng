@@ -1595,19 +1595,6 @@ export default function App() {
                       })
                     }
                   />
-                  <label className="check-field">
-                    <HistoryInput
-                      type="checkbox"
-                      aria-label="Show song details"
-                      checked={p.song.show}
-                      onChange={(event) =>
-                        edit((next) => {
-                          next.song.show = event.target.checked;
-                        })
-                      }
-                    />
-                    Show title, key and capo
-                  </label>
                 </Section>
                 <Section title="Tutorial intro" hint={`${INTRO_SECONDS} SECONDS`}>
                   <label className="check-field">
