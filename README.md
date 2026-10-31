@@ -2,9 +2,9 @@
 
 A guitar lyric/chord video editor that runs on your device. Open an original or already edited video, add lyrics with chords, correct timing, make basic edits, and export a video with the overlay burned in.
 
-**No backend, accounts, database (including IndexedDB), user-media uploads, remote inference, or automatic telemetry.** The website downloads application/model assets. Video, audio, lyrics, projects, analysis, and rendering stay in your browser.
+**No backend, accounts, database (including IndexedDB), user-media uploads, remote inference, or automatic telemetry.** The website downloads static application/font assets. Video, audio, lyrics, projects and rendering stay in your browser.
 
-This is a working preview of the [MVP roadmap](https://github.com/ditrois/youtube-chrod-gitar/issues/1), not a completed beta. Singing accuracy, physical-device validation and creator-pilot acceptance gates remain open. The [private beta](https://chordcut-ditrois-studio.dearaspen34.chatgpt.site) uses owner access; publication status is recorded on [#23](https://github.com/ditrois/youtube-chrod-gitar/issues/23).
+This is a public preview of the [MVP roadmap](https://github.com/ditrois/youtube-chrod-gitar/issues/1). The [live editor](https://chordcut-ditrois-studio.jyotisa1616.chatgpt.site/) uses manual subtitle timing; Auto-sync is deferred at the user's request. Physical-device validation and creator-pilot acceptance remain open. Publication status is recorded on [#23](https://github.com/ditrois/youtube-chrod-gitar/issues/23).
 
 ![Chordcut editor preview](docs/images/editor.png)
 
@@ -13,11 +13,9 @@ This is a working preview of the [MVP roadmap](https://github.com/ditrois/youtub
 Use Node.js 24 and desktop Chrome/Edge with WebCodecs. Actual codec availability depends on the browser and device.
 
 ```sh
-ONNXRUNTIME_NODE_INSTALL=skip npm ci
+npm ci
 npm run dev
 ```
-
-The environment variable skips downloading the unused **Node** inference runtime. Browser inference uses ONNX Runtime Web. In PowerShell, set `$env:ONNXRUNTIME_NODE_INSTALL="skip"` before running `npm ci`.
 
 ```sh
 npm run build
@@ -30,7 +28,7 @@ npm run preview
 
 1. Open a local video. Import reads metadata, generates three thumbnails and waveform peaks without uploading the file.
 2. Paste your chord sheet as written and click **Apply lyrics**. Two chord/lyric pairs stay in one four-row text component with a single start/end interval, in editor, preview and export. There is no separate chord lane, chord editor, format selector or conversion dialog. Blank lines stay in the source sheet without ending a subtitle early; headings/final incomplete blocks remain shorter. Intro, Int./interlude, Musik/music/melody and outro sections keep their chord-only continuation rows together, in blocks of at most four rows, without borrowing rows from a following verse. Wrapped lyric runs stay with their chord when they fit within four rows; these blocks may be shorter than four rows. Unlabelled instrumentals, spoken labels, capo notes and original-key separators do not shift the following pairs. Old projects automatically open as text blocks, carry matching outer timings for review, and retain their complete original JSON as **Download original project backup**. Direct cue wording edits are retained during migration. The source sheet stays unchanged unless those saved cue edits need to be reflected.
-3. New cues initially use **estimated spacing**. Auto-sync offers on-device Whisper timing; each cue remains marked for review until aligned or manually edited. Open a subtitle to change its source-time boundaries or complete text block.
+3. New cues initially use **estimated spacing**. Use the source waveform, drag handles, numeric times or tap-to-time to correct each subtitle manually. Open a subtitle to change its source-time boundaries or complete text block.
 4. Style the bottom overlay. In **Edited clips**, drag clips to reorder and their edges to trim. The Video panel also offers numeric trim, split, repeat, delete, aspect ratio, fit/center crop, volume/mute, and fades. Edits preserve the original source file. Undo/redo is available.
 5. Save a `.guitarproject.json` backup. Reopen it and select the original video to relink. The full-file SHA-256 identity check detects a changed source; it never silently applies timings to another video.
 6. Export using a locally supported format. MP4 requires H.264/AAC; WebM uses VP9/Opus. A format is disabled when the required encoders are missing. Audio is retained, including a silent track when muted.
@@ -69,7 +67,7 @@ Switch from **Edited clips** to **Subtitle timing**. This view plays the origina
 - Split a four-row subtitle between its two chord/lyric pairs at the playhead, or merge adjacent blocks up to four rows. **S** splits the selected subtitle in source timing, or the video clip in edited preview.
 - **Shift all** moves interior boundaries by one uniform offset, keeping the video edges fixed; the actual clamped shift is reported.
 
-Older projects with gaps or overlaps open with continuous intervals in their existing subtitle order; the next subtitle's start defines the shared boundary, clamped if necessary to keep durations positive. The complete original JSON remains downloadable as a backup. Raw text, spacing, subtitle text and clips are preserved. Automatic timing results also use continuous intervals; singing still needs review.
+Older projects with gaps or overlaps open with continuous intervals in their existing subtitle order; the next subtitle's start defines the shared boundary, clamped if necessary to keep durations positive. The complete original JSON remains downloadable as a backup. Raw text, spacing, subtitle text and clips are preserved. Previously saved timestamps remain usable, including projects created with the earlier Auto-sync feature.
 
 Reapplying source text retains matching subtitle IDs and start anchors where possible, then joins the boundaries. Direct subtitle text edits preserve the raw import sheet; both remain in portable JSON.
 
@@ -83,13 +81,13 @@ Reapplying source text retains matching subtitle IDs and start anchors where pos
 - **Download local diagnostics** creates a small file with stage codes, elapsed time, random job IDs, revision numbers and capability flags. It omits names, project IDs, media, lyrics, paths and raw errors. Nothing is sent automatically.
 - Export offers small/balanced/high quality (2/4/8 Mbps target video bitrate), probes audio/video encoders and the 48 kHz audio path, and checks estimated storage before encoding.
 - Export writes progressively to a chosen filesystem destination when supported, otherwise to OPFS and then a browser download. **Clear export cache** removes app-owned cached exports after you have saved downloads; it preserves project recovery and original videos.
-- A build-versioned service worker precaches all small shell/worker/font assets. Updates wait until editor tabs close; they never reload active work. Warmed editing and export work offline. Local model assets need a successful first download before offline inference is possible.
+- A build-versioned service worker precaches all small shell/worker/font assets. Updates wait until editor tabs close; they never reload active work. Warmed editing and export work offline. After the normal waiting update activates, obsolete Auto-sync model/runtime caches are removed; project files and exports are preserved.
 
-## Automatic timing
+## Subtitle timing
 
-The timing worker uses a pinned, quantized multilingual Whisper tiny model through Transformers.js/ONNX Runtime Web. Compatibility mode uses single-thread WASM; WebGPU is experimental and opt-in. The first download is about 70 MB total (44 MB model files plus 27 MB runtime). Cancel terminates the local worker. Manual timing is always available.
+Auto-sync is temporarily removed. Applying a chord sheet creates estimated, continuous subtitle intervals. Use **Subtitle timing** to review them against the original video. Dragging/resizing, numeric fields, tap timing, split/merge and global offsets remain available; neighbors always share boundaries.
 
-Timestamped model words are matched to the supplied lyrics using monotonic sequence alignment. The model never replaces the supplied text or guesses chords. Unmatched lines retain review status; manually timed lines are preserved. Singing, repeats, silence, and instrumental passages require the phase 0 benchmark and review.
+The app has no timing-model downloads, inference worker, Transformers/ONNX dependency or emitted runtime assets. Earlier version-one projects retain their saved timestamps and original text. Historical `aligned` status is displayed as **Saved**; manually changing an interval marks the affected neighbors **Edited**. Earlier benchmark reports and pure developer matching/scoring helpers are retained as historical tools, outside the shipped application.
 
 ## Verification
 
@@ -113,5 +111,5 @@ See the [workflow/screens](docs/product.md), [project format](docs/project-forma
 - One video source; initial guardrails are 10 minutes, 500 MB, mono/stereo audio, and up to 4K source pixels. These are protective upper bounds, not validated promises for every device. Start with short 720p projects.
 - 720p/1080p output with fit/fill, free crop positioning and zoom. Clip and source cue/chord dragging, trimming and zoom are available. The on-device library keeps up to 50 project copies and lists retained exports; portable JSON backups remain essential.
 - The supported codec path is checked at runtime. Tested WebM output is documented; broad H.264/AAC/HEVC/VFR/rotation/device coverage remains open.
-- Local inference is a draft timing aid. Singing accuracy and the WebGPU/device performance matrix are not established by the synthetic-video export tests.
-- Static hosting must serve the generated JS/WASM with correct MIME/CORS and adequate asset limits. The 26.9 MB ONNX WASM runtime is split into same-origin assets below 25 MiB and verified with SHA-256 before use. The build enforces the asset limit. See the static [release/rollback guide](docs/release.md).
+- Subtitle timing is manual. Estimated spacing is a starting point and must be checked against the performance.
+- Static hosting must serve the generated modules/fonts with correct MIME types and adequate asset limits. The build rejects assets larger than 25 MiB. See the static [release/rollback guide](docs/release.md).

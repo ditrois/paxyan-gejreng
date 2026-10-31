@@ -2,10 +2,9 @@ import { expect, test, type Page } from '@playwright/test';
 import { readFile } from 'node:fs/promises';
 import path from 'node:path';
 import type { JobContext } from '../../src/lib/jobs';
-import type { Cue } from '../../src/lib/project';
 
 type ProbedWorker = Worker & {
-  request?: { kind?: string; context: JobContext; cues?: Cue[] };
+  request?: { kind?: string; context: JobContext };
   dead?: boolean;
 };
 type Host = Window & {
@@ -22,7 +21,7 @@ async function probe(page: Page) {
     host.pickerCalls = 0;
     Object.defineProperty(window, 'showSaveFilePicker', { value: undefined, configurable: true });
     class Probed extends Original {
-      request?: { kind?: string; context: JobContext; cues?: Cue[] };
+      request?: { kind?: string; context: JobContext };
       dead = false;
       stub: string | undefined;
       constructor(url: string | URL, options?: WorkerOptions) {
@@ -37,7 +36,7 @@ async function probe(page: Page) {
       }
       postMessage(message: unknown, options?: Transferable[] | StructuredSerializeOptions) {
         this.request = message as typeof this.request;
-        if (host.holdKind === (this.request?.kind ?? 'align')) return;
+        if (host.holdKind === this.request?.kind) return;
         if (Array.isArray(options)) super.postMessage(message, options);
         else super.postMessage(message, options);
       }
@@ -359,25 +358,6 @@ test('denied recovery storage still supports a portable JSON backup', async ({ p
   ).toBeVisible();
 });
 
-test('silent audio returns reviewable local timing without downloading a model', async ({
-  page,
-}) => {
-  const external: string[] = [];
-  page.on('request', (r) => {
-    if (/^https?:/.test(r.url()) && !r.url().startsWith('http://127.0.0.1:4173'))
-      external.push(r.url());
-  });
-  await probe(page);
-  await open(page, 'source-silent.webm');
-  await page.getByLabel('Lyrics with chords').fill('[C]No voice here');
-  await page.getByRole('button', { name: 'Apply lyrics', exact: true }).click();
-  await page.getByRole('button', { name: 'Auto-sync', exact: true }).click();
-  await page.getByRole('button', { name: 'Start local sync', exact: true }).click();
-  await expect(page.getByText('No audible audio was detected.', { exact: false })).toBeVisible();
-  await expect(page.locator('.cue-summary b')).toHaveText('Review');
-  expect(external).toEqual([]);
-});
-
 test('storage preflight and stalled workers exit processing without losing edits', async ({
   page,
 }) => {
@@ -459,62 +439,4 @@ test('a failed save after corrupt-current recovery preserves the last complete b
   await expect(page.getByLabel('Lyrics with chords')).toHaveValue(
     '[C]Preserve my last good snapshot',
   );
-});
-
-test('alignment rejects changed raw lyrics while unrelated audio edits preserve source timing', async ({
-  page,
-}) => {
-  await probe(page);
-  await open(page);
-  await page.getByLabel('Lyrics with chords').fill('[C]Original words');
-  await page.getByRole('button', { name: 'Apply lyrics', exact: true }).click();
-  await page.evaluate(() => {
-    (window as unknown as Host).holdKind = 'align';
-  });
-  const start = async () => {
-    await page.getByRole('button', { name: 'Auto-sync', exact: true }).click();
-    await page.getByRole('button', { name: 'Start local sync', exact: true }).click();
-    await expect
-      .poll(() =>
-        page.evaluate(
-          () =>
-            (window as unknown as Host).workers.filter((w) => !w.dead && w.request?.cues).length,
-        ),
-      )
-      .toBe(1);
-  };
-  const complete = () =>
-    page.evaluate(() => {
-      const worker = (window as unknown as Host).workers.find((w) => !w.dead && w.request?.cues)!;
-      const request = worker.request!;
-      worker.onmessage?.call(
-        worker,
-        new MessageEvent('message', {
-          data: {
-            kind: 'complete',
-            stage: 'complete',
-            context: request.context,
-            cues: request.cues!.map((c) => ({ ...c, timing: 'aligned', confidence: 1 })),
-          },
-        }),
-      );
-    });
-  await start();
-  await page.getByLabel('Lyrics with chords').fill('[G]Changed raw words');
-  await complete();
-  await expect(
-    page.getByRole('alert').filter({ hasText: 'changed during analysis' }),
-  ).toBeVisible();
-  await expect(page.getByLabel('Lyrics with chords')).toHaveValue('[G]Changed raw words');
-  await expect(page.locator('.cue-summary')).toContainText('Original words');
-  await expect(page.locator('.timing-aligned')).toHaveCount(0);
-  await page.getByRole('button', { name: 'Apply lyrics', exact: true }).click();
-  await start();
-  await page.getByRole('tab', { name: 'Video', exact: true }).click();
-  await page.getByLabel('Audio volume', { exact: true }).press('ArrowLeft');
-  await complete();
-  await expect(page.getByText('Matched 1/1 lines.', { exact: false })).toBeVisible();
-  await page.getByRole('tab', { name: 'Lyrics & chords', exact: true }).click();
-  await expect(page.locator('.timing-aligned')).toHaveCount(1);
-  await expect(page.locator('.cue-summary')).toContainText('Changed raw words');
 });

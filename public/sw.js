@@ -1,5 +1,4 @@
-// Generated build identity and complete small static shell. Model/runtime files
-// are downloaded only when Auto-sync is requested and use separate caches.
+// Generated build identity and complete static shell for local editing/export.
 const VERSION = '__BUILD_VERSION__';
 const PRECACHE = '__PRECACHE_URLS__';
 const CACHE = 'chordcut-shell-' + VERSION;
@@ -22,6 +21,11 @@ self.addEventListener('activate', (event) => {
         names
           .filter((name) => name !== CACHE && name !== previous)
           .map((name) => caches.delete(name)),
+      );
+      // Auto-sync is deferred. Drop only its obsolete downloads after the normal
+      // waiting update activates; OPFS projects/exports and retained shells stay.
+      await Promise.all(
+        ['transformers-cache', 'chordcut-runtime-v1'].map((name) => caches.delete(name)),
       );
       await self.clients.claim();
     })(),

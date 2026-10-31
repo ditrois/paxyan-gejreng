@@ -25,10 +25,8 @@ export function EditorHelp() {
         neighbor becomes empty. A whole drag, including its neighbors, is one undo step.
       </p>
       <p>
-        Auto-sync downloads a multilingual model and runtime on first use (about 70 MB total). It
-        matches your supplied words locally; singing and repeated choruses often need correction.
-        Compatibility mode works without a GPU. If download or analysis fails, use the source
-        waveform, subtitle handles, numeric times, or tap-to-time.
+        New subtitles start with estimated spacing. Use Subtitle timing to adjust them against your
+        original video with the waveform, subtitle handles, numeric times or tap-to-time.
       </p>
       <h3>Intro and thumbnail</h3>
       <p>
@@ -76,14 +74,13 @@ export function EditorHelp() {
       <p>
         There are no application accounts, databases, media uploads or automatic telemetry. Video,
         audio, lyrics, project files and rendering stay in your browser. Opening the website
-        downloads static assets; Auto-sync additionally downloads public model files. Once the app
-        and timing assets have downloaded successfully, they can work offline. Your browser may
-        still evict its storage.
+        downloads static app assets. Once the app and fonts have loaded successfully, editing and
+        export can work offline. Your browser may still evict its storage.
       </p>
       <p>
         Local diagnostics download only when requested and omit media, lyrics, names and paths.
-        Share that file only if you choose. Clearing timing downloads preserves projects, original
-        videos and downloaded exports; the next Auto-sync needs an internet connection again.
+        Share that file only if you choose. Clearing the export cache preserves projects, original
+        videos and downloaded exports.
       </p>
       <p>
         <a href="/licenses/NOTICE.txt" target="_blank" rel="noreferrer">

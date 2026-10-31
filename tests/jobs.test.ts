@@ -1,9 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import {
-  workerRequestSchema,
-  workerResultSchema,
-  alignResultSchema,
-} from '../src/lib/worker-contracts';
+import { workerRequestSchema, workerResultSchema } from '../src/lib/worker-contracts';
 import { diagnostics, recordJob } from '../src/lib/jobs';
 import { newProject } from '../src/lib/project';
 import { useEditor } from '../src/lib/store';
@@ -48,11 +44,11 @@ describe('processing contracts and safe diagnostics', () => {
       }).success,
     ).toBe(false);
     expect(
-      alignResultSchema.safeParse({
+      workerResultSchema.safeParse({
         kind: 'complete',
         context,
         stage: 'complete',
-        cues: [{ id: 'bad' }],
+        saved: false,
       }).success,
     ).toBe(false);
   });

@@ -146,8 +146,13 @@ test('waiting shell updates and rollback preserve edits and recover the saved pr
     await current.getByRole('button', { name: 'Apply lyrics', exact: true }).click();
     await expect(current.getByText('Saved on this device', { exact: true })).toBeVisible();
     await current.getByLabel('Lyrics with chords').fill('[G]Saved across shell updates');
+    await current.evaluate(async () => {
+      for (const name of ['transformers-cache', 'chordcut-runtime-v1'])
+        await (await caches.open(name)).put('/legacy-timing-download', new Response('old model'));
+    });
     directory = nextDist;
     await update();
+    expect(await current.evaluate(() => caches.keys())).toContain('transformers-cache');
     await expect(current.getByLabel('Lyrics with chords')).toHaveValue(
       '[G]Saved across shell updates',
     );
@@ -158,6 +163,9 @@ test('waiting shell updates and rollback preserve edits and recover the saved pr
     await expect(current.getByText('Saved on this device', { exact: true })).toBeVisible();
     await reopenOffline();
     await expect.poll(releaseAvailable).toBe(true);
+    const activatedCaches = await current.evaluate(() => caches.keys());
+    expect(activatedCaches).not.toContain('transformers-cache');
+    expect(activatedCaches).not.toContain('chordcut-runtime-v1');
     await context.setOffline(false);
     directory = previousDist;
     await update();

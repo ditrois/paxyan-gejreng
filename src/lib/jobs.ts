@@ -21,6 +21,7 @@ export function tabId() {
   return currentTab;
 }
 export type JobContext = z.infer<typeof contextSchema>;
+// Keep legacy alignment records readable during interrupted-session recovery.
 export type JobKind = 'import' | 'align' | 'export';
 export type Stage =
   'prepare' | 'decode' | 'model' | 'inference' | 'encode' | 'finalize' | 'storage' | 'complete';
