@@ -59,16 +59,26 @@ describe('tutorial intro contract', () => {
     ])
       expect(introFrameTime(seconds)).toBeCloseTo(expected, 6);
   });
-  it('uses a substantially larger title and artist for readable landscape thumbnails', () => {
+  it('keeps the tutorial caption and artist readable at 320×180 thumbnail size', () => {
     const p = newProject();
-    p.song.title = 'Dagang Kopi Jegeg';
-    p.song.artist = 'Lolot';
-    const layout = introLayout(p, 1280, 720, (text, size) => Array.from(text).length * size * 0.6);
-    expect(
-      layout.rows.filter((r) => r.role === 'title').every((r) => r.size >= 100 && r.weight === 900),
-    ).toBe(true);
-    expect(layout.rows.filter((r) => r.role === 'artist').every((r) => r.size >= 44)).toBe(true);
-    expect(layout.badge.width).toBeGreaterThan(150);
+    p.song.title = 'Rindu Kamu';
+    p.song.artist = 'HarmoniA';
+    for (const [w, h] of [
+      [1280, 720],
+      [320, 180],
+    ]) {
+      const scale = h / 720;
+      const { rows } = introLayout(p, w, h, (text, size) => Array.from(text).length * size * 0.6);
+      for (const [role, minimum] of [
+        ['title', 112],
+        ['artist', 96],
+        ['label', 64],
+      ] as const) {
+        const textRows = rows.filter((r) => r.role === role);
+        expect(textRows.length).toBeGreaterThan(0);
+        expect(textRows.every((r) => r.size >= minimum * scale && r.weight === 900)).toBe(true);
+      }
+    }
   });
   it('keeps every title and artist character inside landscape and portrait bounds without ellipses', () => {
     const p = newProject();
@@ -81,7 +91,11 @@ describe('tutorial intro contract', () => {
       [1920, 1080],
     ]) {
       const measure = (s: string, size: number) => Array.from(s).length * size * 0.6;
-      const { rows } = introLayout(p, w, h, measure);
+      const { rows, badge } = introLayout(p, w, h, measure);
+      expect(badge.x).toBeGreaterThan(0);
+      expect(badge.x + badge.width).toBeLessThanOrEqual(w * 0.95);
+      expect(badge.y).toBeGreaterThan(0);
+      expect(badge.y + badge.height).toBeLessThan(h);
       expect(
         rows
           .filter((r) => r.role === 'title')
@@ -99,7 +113,7 @@ describe('tutorial intro contract', () => {
           .filter((r) => r.role === 'label')
           .map((r) => r.text)
           .join(''),
-      ).toBe('Tutorial Chord Gitar');
+      ).toBe('Tutorial Chord Guitar');
       expect(
         rows.every(
           (r) =>
