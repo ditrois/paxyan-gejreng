@@ -31,16 +31,7 @@ export const workerRequestSchema = z.discriminatedUnion('kind', [
   z.object({ kind: z.literal('cancel'), context: contextSchema }),
 ]);
 export type WorkerRequest = z.infer<typeof workerRequestSchema>;
-const stage = z.enum([
-  'prepare',
-  'decode',
-  'model',
-  'inference',
-  'encode',
-  'finalize',
-  'storage',
-  'complete',
-]);
+const stage = z.enum(['prepare', 'decode', 'encode', 'finalize', 'storage', 'complete']);
 const envelope = { context: contextSchema, stage };
 const info = z.object({
   duration: z.number().positive().max(600),
@@ -93,25 +84,3 @@ export const workerResultSchema = z.discriminatedUnion('kind', [
   z.object({ ...envelope, kind: z.literal('error'), message: z.string().max(1000) }),
 ]);
 export type WorkerResult = z.infer<typeof workerResultSchema>;
-export const alignRequestSchema = z.object({
-  file: z.instanceof(File),
-  cues: projectSchema.shape.cues,
-  gpu: z.boolean(),
-  context: contextSchema,
-});
-export type AlignRequest = z.infer<typeof alignRequestSchema>;
-export const alignResultSchema = z.discriminatedUnion('kind', [
-  z.object({
-    ...envelope,
-    kind: z.literal('progress'),
-    message: z.string().max(300),
-    progress: z.number().min(0).max(1),
-  }),
-  z.object({ ...envelope, kind: z.literal('error'), message: z.string().max(1000) }),
-  z.object({
-    ...envelope,
-    kind: z.literal('complete'),
-    cues: projectSchema.shape.cues,
-    note: z.string().max(300).optional(),
-  }),
-]);

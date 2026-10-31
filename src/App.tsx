@@ -23,7 +23,6 @@ import {
   Scissors,
   ShieldCheck,
   SkipBack,
-  Sparkles,
   Trash2,
   Upload,
   Video,
@@ -78,15 +77,9 @@ import {
   type JobContext,
   type Stage,
 } from './lib/jobs';
-import { workerResultSchema, alignResultSchema } from './lib/worker-contracts';
+import { workerResultSchema } from './lib/worker-contracts';
 import { exportSupport, mediaWorker, type Format, type MediaInfo } from './lib/media';
-import {
-  clearTimingCache,
-  clearExportCache,
-  recover,
-  recoveryRaw,
-  saveRecovery,
-} from './lib/storage';
+import { clearExportCache, recover, recoveryRaw, saveRecovery } from './lib/storage';
 
 type Job = JobRecord & {
   message: string;
@@ -185,13 +178,11 @@ export default function App() {
   const [saveState, setSaveState] = useState('Starting local recovery…');
   const [showExport, setShowExport] = useState(false);
   const [savingThumbnail, setSavingThumbnail] = useState(false);
-  const [showAlign, setShowAlign] = useState(false);
   const [showLibrary, setShowLibrary] = useState(false);
   const [showHelp, setShowHelp] = useState(false);
   const [saveMode, setSaveMode] = useState<'file' | 'download'>('file');
   const [fontsReady, setFontsReady] = useState(false);
   const fontsLoaded = useRef(false);
-  const [gpu, setGpu] = useState(false);
   const [format, setFormat] = useState<Format>('webm');
   const [support, setSupport] = useState<Record<Format, boolean> | null>(null);
   const [lastOutput, setLastOutput] = useState<{ file: File; name: string } | null>(null);
@@ -223,8 +214,6 @@ export default function App() {
   const playingClip = useRef(0);
   const projectRef = useRef(p);
   projectRef.current = p;
-  const draftRef = useRef(draft);
-  draftRef.current = draft;
   const audioGraph = useRef<{
     context: AudioContext;
     gain: GainNode;
@@ -877,7 +866,7 @@ export default function App() {
     )
       notice(
         result.warnings.join(' ') ||
-          `${result.cues.length} text subtitles added with estimated timing. Auto-sync or adjust their timing.`,
+          `${result.cues.length} text subtitles added with estimated timing. Adjust their timing against your video.`,
       );
   }
   async function openProject(next: File) {
@@ -915,87 +904,6 @@ export default function App() {
       `${p.name.replace(/[^\p{L}\p{N} _-]/gu, '') || 'session'}.guitarproject.json`,
     );
     notice('Project JSON downloaded. Keep the source video alongside it.');
-  }
-  function autoSync() {
-    if (!file || !p.cues.length) return;
-    const run = beginJob('align', 'Preparing local timing');
-    if (!run) return;
-    const snapshot = structuredClone(useEditor.getState().project);
-    pausePlayback();
-    setShowAlign(false);
-    let worker: Worker;
-    try {
-      worker = new Worker(new URL('./workers/align.worker.ts', import.meta.url), {
-        type: 'module',
-      });
-    } catch {
-      finishWorker('failed');
-      notice('Local timing workers are unavailable. Use manual timing.');
-      return;
-    }
-    workerRef.current = worker;
-    const fail = (message: string) => {
-      if (workerRef.current !== worker) return;
-      finishWorker(cancelRequested.current ? 'canceled' : 'failed', message);
-      notice(message);
-    };
-    worker.onerror = (event) => {
-      event.preventDefault();
-      fail('The local timing worker stopped. Try compatibility mode or manual timing.');
-    };
-    worker.onmessageerror = () =>
-      fail('Local timing returned unreadable data. Use manual timing or retry.');
-    worker.onmessage = ({ data: raw }: MessageEvent<unknown>) => {
-      if (workerRef.current !== worker) return;
-      const parsed = alignResultSchema.safeParse(raw);
-      if (!parsed.success) {
-        fail('Local timing returned an invalid response. Use manual timing or retry.');
-        return;
-      }
-      const data = parsed.data;
-      if (
-        data.context.jobId !== run.context.jobId ||
-        data.context.revision !== run.context.revision ||
-        data.context.projectId !== run.context.projectId
-      )
-        return;
-      if (data.kind === 'progress') {
-        progressJob(data);
-        return;
-      }
-      if (data.kind === 'error') {
-        fail(`${data.stage}: ${data.message}`);
-        return;
-      }
-      const currentProject = useEditor.getState().project;
-      if (
-        currentProject.id !== snapshot.id ||
-        currentProject.source?.fingerprint !== snapshot.source?.fingerprint ||
-        draftRef.current !== snapshot.lyrics ||
-        currentProject.lyrics !== snapshot.lyrics ||
-        JSON.stringify(currentProject.cues) !== JSON.stringify(snapshot.cues)
-      ) {
-        fail(
-          'Your project changed during analysis. Results were discarded; run sync again when ready.',
-        );
-        return;
-      }
-      try {
-        projectSchema.parse({ ...snapshot, cues: data.cues });
-        edit((next) => {
-          next.cues = data.cues;
-        });
-        finishWorker();
-        const aligned = data.cues.filter((c) => c.timing === 'aligned').length;
-        notice(
-          data.note ??
-            `Matched ${aligned}/${data.cues.length} lines. Review timing against the video; singing may need correction.`,
-        );
-      } catch {
-        fail('Timing needs manual review. The existing project is unchanged.');
-      }
-    };
-    worker.postMessage({ file, cues: snapshot.cues, gpu, context: run.context });
   }
   async function startExport() {
     if (!file || !support?.[format]) return;
@@ -1542,14 +1450,6 @@ export default function App() {
                       <Plus size={14} />
                       Apply lyrics
                     </Button>
-                    <Button
-                      variant="primary"
-                      disabled={!file || !info?.hasAudio || !p.cues.length || pendingText || !!job}
-                      onClick={() => setShowAlign(true)}
-                    >
-                      <Sparkles size={14} />
-                      Auto-sync
-                    </Button>
                   </div>
                   {pendingText && (
                     <p className="subtle-warning">
@@ -1594,7 +1494,7 @@ export default function App() {
                                     {cue.timing === 'estimate'
                                       ? 'Review'
                                       : cue.timing === 'aligned'
-                                        ? 'Auto'
+                                        ? 'Saved'
                                         : 'Edited'}
                                   </b>
                                 </small>
@@ -2155,26 +2055,6 @@ export default function App() {
                   <Button
                     size="small"
                     disabled={!!job}
-                    onClick={() => {
-                      if (
-                        window.confirm(
-                          'Remove downloaded timing model/runtime assets? Projects and videos stay safe; Auto-sync will need to download them again.',
-                        )
-                      )
-                        void clearTimingCache()
-                          .then(() =>
-                            notice(
-                              'Timing downloads cleared. Manual timing and project files are unchanged.',
-                            ),
-                          )
-                          .catch((e) => notice(explain(e)));
-                    }}
-                  >
-                    Clear timing downloads
-                  </Button>
-                  <Button
-                    size="small"
-                    disabled={!!job}
                     onClick={() =>
                       download(
                         new Blob([JSON.stringify(diagnostics(), null, 2)], {
@@ -2478,35 +2358,6 @@ export default function App() {
             backupDisabled={pendingText || !!job}
             onBackup={saveProject}
           />
-        </Modal>
-      )}
-      {showAlign && (
-        <Modal title="Find your rhythm" onClose={() => setShowAlign(false)}>
-          <div className="modal-icon">
-            <Sparkles size={25} />
-          </div>
-          <p>
-            Generate draft lyric timing with a model running on your device. Your audio stays here.
-          </p>
-          <p className="muted small">
-            First use downloads a multilingual Whisper model and runtime (about 70 MB total).
-            Singing, repeats, and instrumental passages may need manual correction. Existing
-            manually edited lines are preserved.
-          </p>
-          <label className="check-field">
-            <input type="checkbox" checked={gpu} onChange={(e) => setGpu(e.target.checked)} />
-            Use WebGPU (experimental; requires a compatible device)
-          </label>
-          <p className="muted small">
-            Leave unchecked for compatibility mode. Download and analysis stop if this tab closes.
-          </p>
-          <div className="modal-actions">
-            <Button onClick={() => setShowAlign(false)}>Cancel</Button>
-            <Button variant="primary" onClick={autoSync}>
-              <Sparkles size={15} />
-              Start local sync
-            </Button>
-          </div>
         </Modal>
       )}
       {showExport && (

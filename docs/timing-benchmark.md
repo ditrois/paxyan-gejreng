@@ -1,6 +1,8 @@
-# Annotated local timing benchmark
+# Historical annotated timing benchmark
 
-Use Node 24 and the production build. These tools process local files and use the same editor/worker as the website. They add no application database or inference service. A passing synthetic scorer test or two spoken matches does not establish singing accuracy.
+Auto-sync is deferred at the user's request (2026-10-31). The shipped editor only supports manual timing. Its inference worker/SDK/runtime and browser smoke runner have been removed. This developer-only scorer can still evaluate saved historical automatic drafts; the earlier inference workflow described below is archival and cannot be run in the current editor. No singing accuracy gate is claimed as accepted.
+
+Use Node 24. The retained scorer processes local JSON files and adds no application database or inference service. A passing synthetic scorer test or two spoken matches does not establish singing accuracy.
 
 ## Prepare independent references
 
@@ -27,20 +29,9 @@ Create a reference JSON with this structure (the values below are a **template**
 
 Replace the fingerprint with `source.fingerprint` from the saved source project. `language` is `en` or `id`; `kind` is `spoken`, `singing` or `instrumental`. Cue intervals must be positive and within source duration. A case ID uses 1–80 ASCII letters, numbers, hyphens or underscores. Choose a non-personal case ID and public rights attribution because both appear in the metrics report.
 
-## Run cold and offline inference
+## Historical inference evidence
 
-Stop any preview on port 4175, then run:
-
-```sh
-npm run build
-node scripts/smoke-inference.mjs /absolute/source.webm /absolute/lyrics.txt /absolute/reference.json
-```
-
-The runner starts the production preview and a fresh Chromium context with IndexedDB disabled, measures model inference and browser process-tree RSS, saves the untouched draft JSON, then reloads/relinks and repeats offline. It records build/runtime/model versions and digests, requests and hostnames, timings, and annotation scores for each round. Assets are downloaded as public static GETs; user media/text stay local. Partial matches are recorded as partial results when a reference is supplied. Without a reference, the original functional smoke still requires every line to match.
-
-The printed report path identifies a temporary local directory with `round-false.json`, `round-true.json` and `report.json`. Keep the draft snapshots local: they contain lyrics and source metadata. Preserve the report and reference alongside the recording for reproducibility. The metrics omit cue text, local source paths and project IDs; they retain indices, case ID, rights attribution and measurements. A numerical failure is a valid benchmark result and does not make the command fail; inspect `candidatePass`. Invalid inputs, inference failure or unexpected egress fail the run.
-
-This runner uses one cloud/local Chromium configuration and compatibility-mode WASM. It does not substitute for physical Chrome/Edge, GPU, manual screen-reader or actual owner-cookie hosted-offline checks. The native private host still needs that last check; the owner API header does not authenticate the browser-internal initial service-worker fetch.
+The former browser runner is removed with Auto-sync. Recorded spoken-model results remain under `docs/evidence/` and in the Git history; they do not prove singing accuracy or current feature support. Do not run old inference commands against the current manual-only editor.
 
 ## Measure correction effort
 
@@ -62,6 +53,6 @@ The report contains:
 
 ## Acceptance record
 
-Collect at least three representative real tutorial cases covering English and Indonesian singing with guitar, repeats, intros and instrumental material. Record browser/version, OS, physical device/RAM/GPU, annotation convention/review, licensing, cold/offline inference, download/cache size, peak-memory method, line errors, correction effort and actual preview/export feedback. Use the separate export benchmark for export-resource measurements. Do not average away a failing language/material/device: report per-case results and supported/degraded cases before considering #3/#9/#21/#23 complete. Keep raw media, references and project files out of Git and public issue attachments unless sharing is authorized.
+Collect at least three representative real tutorial cases covering English and Indonesian singing with guitar, repeats, intros and instrumental material. Record browser/version, OS, physical device/RAM/GPU, annotation convention/review, licensing, cold/offline inference, download/cache size, peak-memory method, line errors, correction effort and actual preview/export feedback. Use the separate export benchmark for export-resource measurements. Do not average away a failing language/material/device: report per-case results and supported/degraded cases before reconsidering Auto-sync (#3/#9); manual-workflow creator/device acceptance remains on #21/#23. Keep raw media, references and project files out of Git and public issue attachments unless sharing is authorized.
 
 The editor now has only plain text subtitle blocks. References for new runs describe each complete block (up to four rows) and its outer start/end boundaries, not separate chord events. Old project data is archived automatically when opened; the original can be downloaded for historical analysis. A current reference must match the exact text-block sequence produced by the editor.

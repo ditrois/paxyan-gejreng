@@ -2,24 +2,24 @@
 
 The agreed product/phase plan is saved in [roadmap #1](https://github.com/ditrois/youtube-chrod-gitar/issues/1) and its 22 task issues. This document records the current implementation choices.
 
-| Concern              | Implementation                                                                                  |
-| -------------------- | ----------------------------------------------------------------------------------------------- |
-| Application          | React, TypeScript, Vite; static SPA                                                             |
-| UI                   | Tailwind CSS, shadcn-style Button with Radix Slot, Lucide icons                                 |
-| State/validation     | Zustand in memory; Zod for versioned project files                                              |
-| Player/editor        | Native video, custom React timeline, shared Canvas overlay renderer                             |
-| Media I/O and codecs | Mediabunny, WebCodecs, OffscreenCanvas, browser worker                                          |
-| Audio                | Web Audio preview gain; chunked sample processing for export                                    |
-| Timing               | Transformers.js + ONNX Runtime Web, quantized Whisper tiny, local word/lyric sequence alignment |
-| Persistence          | JSON project files, OPFS recovery/output files, Web Locks                                       |
-| Asset cache          | Service Worker/Cache Storage; no IndexedDB                                                      |
-| Checks               | Vitest, Playwright, independently decoded exports via FFmpeg/ffprobe                            |
+| Concern              | Implementation                                                       |
+| -------------------- | -------------------------------------------------------------------- |
+| Application          | React, TypeScript, Vite; static SPA                                  |
+| UI                   | Tailwind CSS, shadcn-style Button with Radix Slot, Lucide icons      |
+| State/validation     | Zustand in memory; Zod for versioned project files                   |
+| Player/editor        | Native video, custom React timeline, shared Canvas overlay renderer  |
+| Media I/O and codecs | Mediabunny, WebCodecs, OffscreenCanvas, browser worker               |
+| Audio                | Web Audio preview gain; chunked sample processing for export         |
+| Timing               | Estimated blocks plus waveform/drag/numeric/tap manual timing        |
+| Persistence          | JSON project files, OPFS recovery/output files, Web Locks            |
+| Asset cache          | Service Worker/Cache Storage; no IndexedDB                           |
+| Checks               | Vitest, Playwright, independently decoded exports via FFmpeg/ffprobe |
 
 ## Source and output timelines
 
 All cue/chord times refer to the original source video. The edit decision list is an ordered array of source ranges. `locate()` maps output time to a specific source segment, including repeated/reordered material. Preview, waveform, audio envelopes, and export consume that same mapping.
 
-Cues are clipped implicitly by the selected source ranges during playback/export. Splitting or deleting a clip never rewrites source timings or media bytes. Jobs receive immutable project snapshots; alignment results carry the originating immutable job/project/revision envelope and are accepted only while source identity, supplied lyrics, cue contents and the raw text draft still match. Unrelated audio/style edits do not invalidate source timing. Import results require the exact session revision.
+Cues are clipped implicitly by the selected source ranges during playback/export. Splitting or deleting a clip never rewrites source timings or media bytes. Jobs receive immutable project snapshots and job/project/revision envelopes. Import results require the exact session revision; exports retain their original snapshot when later edits change the project.
 
 `clips.ts` supplies the segment boundaries used by `locate()`, the edited waveform/cue projection, and worker video/audio export. Cut comparisons tolerate floating-point subtraction at fractional source times. VFR inputs retain second-based source timestamps; interactive trim handles snap to the nominal 30 fps output grid, while numeric inputs and existing project files retain subframe timestamps.
 
@@ -43,11 +43,11 @@ Video decode/render/encode and audio processing run concurrently within each sou
 
 The source-timing workspace uses original source seconds and a separate playback mode from the assembled clip preview. Switching back maps the displayed source point to the first matching edited range, or the beginning if that material was trimmed out. Cue operations never rewrite the edit decision list.
 
-`timing.ts` implements shared-boundary movement/resizing, bounded global offsets, text-block split/merge, and source-to-edited seeking. `joinCueTimings` partitions original source seconds in existing cue order: first start 0, next start shared with previous end, final end at source duration. It preserves next-start anchors where feasible and clamps boundaries to retain positive durations (40 ms minimum, reduced to duration/count for dense short projects). Store edits normalize all entry paths, including alignment and reapplication. Replacement normalizes older gaps/overlaps and retains the pre-repair JSON in the existing original backup without nesting it. Raw text and clips are unchanged.
+`timing.ts` implements shared-boundary movement/resizing, bounded global offsets, text-block split/merge, and source-to-edited seeking. `joinCueTimings` partitions original source seconds in existing cue order: first start 0, next start shared with previous end, final end at source duration. It preserves next-start anchors where feasible and clamps boundaries to retain positive durations (40 ms minimum, reduced to duration/count for dense short projects). Store edits normalize all entry paths, including reapplication and legacy project loading. Replacement normalizes older gaps/overlaps and retains the pre-repair JSON in the existing original backup without nesting it. Raw text and clips are unchanged.
 
 `retimeCue` edits a boundary and its neighbor atomically. Interior body moves retain duration and adjust both neighbors; outer body moves adjust their interior edge while keeping the source edge fixed. Global offsets shift all interior boundaries uniformly. Pointer movement is calculated from the complete cue array at gesture start and the initial pixel/time scale, so reversing or canceling restores every neighbor and its review state without drift. Numeric fields, keyboard increments, playhead placement and tap timing share the same operations. Preview and export use identical half-open intervals, so an exact shared boundary selects only the following subtitle; the paused final source endpoint retains the last subtitle.
 
-History groups hold a pre-gesture snapshot. Pointer updates remain preview state until release creates one undo entry; Escape restores the snapshot and its redo stack. Field edits share the same history grouping, but may autosave during pauses while focused. This distinction preserves autosave behavior without persisting canceled pointer drags. Revisions still advance during live edits so stale analysis cannot overwrite work.
+History groups hold a pre-gesture snapshot. Pointer updates remain preview state until release creates one undo entry; Escape restores the snapshot and its redo stack. Field edits share the same history grouping, but may autosave during pauses while focused. This distinction preserves autosave behavior without persisting canceled pointer drags. Revisions still advance during live edits so stale worker responses cannot overwrite work.
 
 Autosave records the revision associated with each completed file write. An older queued completion cannot mark a newer project saved, and the unload guard compares actual revisions rather than trusting a possibly stale status label. Canceling or undoing an edit also advances the revision until the restored state is persisted.
 
@@ -59,19 +59,13 @@ OPFS recovery keeps current and previous complete manifests. Writes are serializ
 
 Export-cache cleanup and rendering coordinate through a shared/exclusive Web Lock. The cancel path aborts encoders/writes and removes incomplete OPFS files where possible. Job records survive reload; once cross-tab locks are free, recovery removes the interrupted tab’s known partial OPFS outputs. User-chosen partial files are explicitly reported for the user to discard. Explicit cache cleanup removes remaining app-owned scratch exports. Finalized OPFS files remain until cleanup so their File snapshots stay downloadable.
 
-## Models and network
+## Timing and network
 
-Only explicit Auto-sync starts the model/runtime download. The locked ONNX binary is split into <25 MiB same-origin assets, assembled into one bounded buffer, and verified with SHA-256. Its module is verified separately and loaded as a local Blob URL. Cache Storage retains these optional downloads independently of the app shell. Whisper tiny is pinned to `Xenova/whisper-tiny` revision `5332fcc35e32a33b86612b9a57a89be7906102b1`. WASM compatibility mode uses one thread and needs no COOP/COEP. Experimental WebGPU requires device support.
+Auto-sync is deferred at the user's request (2026-10-31). The shipped app has no inference worker, model download flow, Transformers/ONNX dependencies or runtime assets. Subtitle estimates are adjusted manually using shared boundaries, waveform, numeric fields and tap timing. Existing version-one `aligned` cues keep their timestamps and display as Saved; legacy alignment job/stage records remain readable for interrupted-session recovery.
 
-The loader creates the model, tokenizer, and processor with explicit options, and fixes the remote model URL template to that revision. This avoids unpinned metadata probes in Transformers.js 4.3's convenience pipeline discovery that can fail during offline startup.
+Application/font assets are same-origin, and the document policy restricts connections to the same origin. No remote inference, browser SpeechRecognition service, accounts, database or analytics is used. Normal service-worker activation removes only the obsolete `transformers-cache` and `chordcut-runtime-v1` caches; current/preceding shells and OPFS projects/exports remain intact. Historical benchmark reports and pure matching/scoring helpers remain developer-only and are not emitted in the build.
 
-Audio is decoded in chunks into a bounded mono 16 kHz inference buffer (maximum approximately 38.4 MB for the enforced ten-minute limit), not full-rate multichannel PCM or decoded video. Model loading itself adds a separate device-dependent memory requirement. The word matching algorithm is bounded to 2,500 supplied and 5,000 recognized words.
-
-Downloads come from the pinned model's Hugging Face static endpoints, application assets produced by Vite, including same-origin verified ONNX runtime chunks/module. No remote inference, browser SpeechRecognition service, account service, application database, or analytics endpoint is used.
-
-## Decisions still requiring phase 0 evidence
-
-The browser-only requirement is fixed. Model selection/quantization, timing quality for singing, practical resource limits, the codec fallback matrix, and detailed chord-layout edge cases still need the planned representative benchmarks. Any fallback must stay local. Mediabunny's MPL-2.0 terms and the pinned model/runtime/font/optional-codec licenses must remain part of release review.
+Representative physical-device/codec/resource and manual-accessibility/creator validation remain release gates. Automatic singing accuracy is deferred rather than accepted.
 
 ## Local library, processing lifecycle and diagnostics
 
@@ -83,7 +77,7 @@ Worker requests/results are discriminated Zod contracts. Each message carries ra
 
 Local diagnostics retain at most 100 stage events in RAM and download only on request. They contain random job IDs, kind/stage/status/revision/elapsed time and capability booleans; they omit project IDs/names, media, lyrics, local paths and raw error messages. Small OPFS job records support interrupted-work recovery, not background continuation. No diagnostic upload or database is used.
 
-Plain subtitle mode groups four nonblank source rows (two chord/lyric pairs) into one cue without extracting chord entities. Blank separators stay in the unchanged source sheet and do not interrupt four-row grouping; section headings remain separate short text cues. Instrumental labels (Intro/Outro, Int./Interlude, Musik/Music, Melodi/Melody, Solo) collect their following literal chord-only continuation rows in bounded four-row chunks. Recognition handles dotted/dashed progressions, slash bass and parenthesized symbols without changing text or creating chord entities. A chord row followed by lyric text starts the next verse even without a blank separator; ordinary lyric sentences beginning with music/melodi are not section labels. The importer packs complete chord-plus-lyric runs as units, so a wrapped lyric cannot strand the next chord at a four-row boundary. Unlabelled chord runs, unchorded text, numbered/wrapped section labels, capo notes and original-key divider groups create separate boundaries. A unit longer than four rows continues in bounded chunks without repeating or discarding text. Classification never creates chord entities. Saved automatic one-pair text imports are regrouped when their rows still match the source, preserving grouped outer bounds and the complete original backup. Direct text edits and deliberate manual splits are retained. A bundled Noto Sans Mono 600 face and one shared left origin preserve fixed-column spacing in preview and worker export; long rows shrink as a whole instead of wrapping. Editing uses one multiline field and one interval; splits occur between the two pairs and merges cannot exceed four rows. Automatic matching may ignore note-only rows for timing, but never changes the stored block or creates chord events. All editor replacement paths migrate legacy data before display. A complete pre-migration JSON backup stays in the portable project; old data is never exposed as a second editor mode.
+Plain subtitle mode groups four nonblank source rows (two chord/lyric pairs) into one cue without extracting chord entities. Blank separators stay in the unchanged source sheet and do not interrupt four-row grouping; section headings remain separate short text cues. Instrumental labels (Intro/Outro, Int./Interlude, Musik/Music, Melodi/Melody, Solo) collect their following literal chord-only continuation rows in bounded four-row chunks. Recognition handles dotted/dashed progressions, slash bass and parenthesized symbols without changing text or creating chord entities. A chord row followed by lyric text starts the next verse even without a blank separator; ordinary lyric sentences beginning with music/melodi are not section labels. The importer packs complete chord-plus-lyric runs as units, so a wrapped lyric cannot strand the next chord at a four-row boundary. Unlabelled chord runs, unchorded text, numbered/wrapped section labels, capo notes and original-key divider groups create separate boundaries. A unit longer than four rows continues in bounded chunks without repeating or discarding text. Classification never creates chord entities. Saved automatic one-pair text imports are regrouped when their rows still match the source, preserving grouped outer bounds and the complete original backup. Direct text edits and deliberate manual splits are retained. A bundled Noto Sans Mono 600 face and one shared left origin preserve fixed-column spacing in preview and worker export; long rows shrink as a whole instead of wrapping. Editing uses one multiline field and one interval; splits occur between the two pairs and merges cannot exceed four rows. Timing is manual and never changes the stored block or creates chord events. All editor replacement paths migrate legacy data before display. A complete pre-migration JSON backup stays in the portable project; old data is never exposed as a second editor mode.
 
 ## Tutorial opening card
 

@@ -1,5 +1,7 @@
 # Validation and remaining work
 
+**Current scope — 2026-10-31:** Auto-sync is temporarily removed at the user's request. Manual waveform/drag/numeric/tap timing, shared neighbor boundaries and existing saved timestamps remain. Model/runtime downloads, the inference worker and related dependencies/assets are removed. #3/#9 automatic-singing acceptance is deferred, not claimed as passed. Physical-device/accessibility and real manual-workflow creator pilots remain required. Earlier inference results and counts below are historical release evidence; current checks and publication are recorded on #53/#23.
+
 This PR is a working preview linked to roadmap #1. It does not close all phase 0 or beta gates.
 
 ## Local checks

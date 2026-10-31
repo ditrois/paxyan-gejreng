@@ -1,6 +1,6 @@
 # Product workflow and screens
 
-Chordcut turns one local original/already edited guitar tutorial video plus supplied lyrics/chords into a locally exported video with bottom overlays. It preserves existing source edits. The application has no backend, account system, database (including IndexedDB), uploads or telemetry. A private beta host may require the owner's ChatGPT access; that is a hosting gate, not an application account or media service.
+Chordcut turns one local original/already edited guitar tutorial video plus supplied lyrics/chords into a locally exported video with bottom overlays. It preserves existing source edits. The application has no backend, account system, database (including IndexedDB), uploads or telemetry. The current beta is public; editing and exporting require no application account.
 
 ## Screen wireframe
 
@@ -27,8 +27,7 @@ The sidebar becomes a stacked layout on narrow screens. Desktop is the processin
 | New / library      | Create/rename a project, open a JSON backup or on-device copy, remove an inactive local copy. Downloaded/original files remain on disk.                                                                         |
 | Source / relink    | Pick/drop a supported file; metadata, orientation, three thumbnails and waveform appear. A full-file fingerprint verifies relinks. A changed file requires an explicit timing-reset decision.                   |
 | Lyrics import      | Paste literal text and apply it directly as four-row subtitle blocks. There is no conversion dialog or format selector. Old projects are upgraded before display, with a complete downloadable original backup. |
-| Analysis dialog    | Explicitly start the public model/runtime download and local inference. Compatibility WASM is default; GPU is experimental. Progress, cancellation and manual timing remain available.                          |
-| Review needed      | Unmatched/estimated cues, repeated choruses, silence/instrumental passages and overflow are visibly reviewable. The model never replaces supplied lyrics or invents chords.                                     |
+| Review needed      | New intervals use estimated spacing and need manual review against the performance. Original text/spacing is preserved; no model is downloaded or run.                                                          |
 | Timing editor      | Play the original source, including removed material; drag/resize whole subtitle blocks, tap, split between pairs, merge within four rows, offset and type start/end times.                                     |
 | Video/style editor | Reorder/trim/split/repeat/delete source ranges, frame/crop/zoom, adjust audio and overlay readability. Each drag is one undo step.                                                                              |
 | Save               | Autosave committed manifests locally; report failed/conflicting writes and retain session work. Download portable JSON independently of browser recovery. Pending unapplied text must be applied before saving. |
@@ -38,7 +37,7 @@ The sidebar becomes a stacked layout on narrow screens. Desktop is the processin
 
 ## Text and timing rules
 
-`[Am]Aku [G]bernyanyi` anchors chord labels to Unicode character positions. Chord-only cues support instrumental sections; those events need manual timing. `{title: ...}`, `{key: ...}`, `{capo: ...}` and section labels are optional. Unknown directives stay text. Repeated lyric lines keep distinct IDs. Reapplying text retains unchanged timing; changed lines require review.
+Paste the chord sheet exactly as written. Plain subtitles keep two chord/lyric pairs together in up to four rows, without extracting separate chord events. Intro/music/outro continuations and metadata stay in their own bounded blocks. Repeated blocks keep distinct IDs. Reapplying text retains matching timings; changed blocks require review. Use the source waveform, drag/resize handles, numeric times or tap-to-time. Auto-sync is deferred; previously aligned projects retain their timestamps and display Saved.
 
 All lyric/chord timestamps refer to source seconds. The ordered clip list maps output seconds into source ranges. Cuts hide omitted cues, repeats show the same source cues again, and a cut inside a line retains its active source chord. Audio fades refer to output seconds. Shared geometry, fonts, cue selection and layout drive preview and export.
 
