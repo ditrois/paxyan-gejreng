@@ -104,6 +104,10 @@ try {
     };
   });
   await page.goto('http://127.0.0.1:4174');
+  // This benchmark measures source-only export without the default intro.
+  await page.getByRole('tab', { name: 'Style', exact: true }).click();
+  await page.getByLabel('Add 3-second intro', { exact: true }).uncheck();
+  await page.getByRole('tab', { name: 'Lyrics & chords', exact: true }).click();
   const inspectStart = Date.now();
   await page.getByTestId('video-input').setInputFiles(source);
   await expect(page.getByText('Video opened.', { exact: false })).toBeVisible({ timeout: 120_000 });

@@ -1,3 +1,4 @@
+import { useSourceOnly } from './source-only';
 import { expect, test, type Page } from '@playwright/test';
 import { readFile } from 'node:fs/promises';
 import path from 'node:path';
@@ -51,6 +52,7 @@ async function probe(page: Page) {
 }
 async function open(page: Page, file = 'source.webm') {
   await page.goto('/');
+  await useSourceOnly(page);
   await page.getByTestId('video-input').setInputFiles(path.resolve('tests/fixtures', file));
   await expect(page.getByText('Video opened.', { exact: false })).toBeVisible();
 }
@@ -74,6 +76,7 @@ test('local projects and finalized exports reopen after reload without source pe
   await page.getByRole('button', { name: 'Export WEBM', exact: true }).click();
   await (await event).saveAs(info.outputPath('first.webm'));
   await page.getByRole('button', { name: 'New session', exact: true }).click();
+  await useSourceOnly(page);
   await page.getByLabel('Project name', { exact: true }).fill('Library second');
   await page.getByLabel('Project name', { exact: true }).press('Tab');
   await expect(page.getByText('Saved on this device', { exact: true })).toBeVisible();
@@ -342,6 +345,7 @@ test('denied recovery storage still supports a portable JSON backup', async ({ p
     };
   });
   await page.goto('/');
+  await useSourceOnly(page);
   await page.getByLabel('Project name', { exact: true }).fill('Backup survives');
   await page.getByLabel('Project name', { exact: true }).press('Tab');
   await expect(

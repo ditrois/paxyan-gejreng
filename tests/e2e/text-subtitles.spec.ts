@@ -1,3 +1,4 @@
+import { useSourceOnly } from './source-only';
 import { expect, test } from '@playwright/test';
 import { readFile } from 'node:fs/promises';
 import { execFileSync } from 'node:child_process';
@@ -28,6 +29,7 @@ test('plain four-row text blocks stay together in editor, JSON, recovery and off
   page.on('dialog', (d) => d.accept());
   await page.setViewportSize({ width: 1440, height: 1100 });
   await page.goto('/');
+  await useSourceOnly(page);
   await expect(page.getByLabel('Subtitle format', { exact: true })).toHaveCount(0);
   await page.getByTestId('video-input').setInputFiles(path.resolve('tests/fixtures/source.webm'));
   await expect(page.getByText('Video opened.', { exact: false })).toBeVisible();
@@ -162,6 +164,7 @@ test('multiline instrumental sections keep their own literal rows in preview, JS
     };
   });
   await page.goto('/');
+  await useSourceOnly(page);
   await page.getByTestId('video-input').setInputFiles(path.resolve('tests/fixtures/source.webm'));
   await expect(page.getByText('Video opened.', { exact: false })).toBeVisible();
   await page.getByLabel('Lyrics with chords').fill(raw);
@@ -270,6 +273,7 @@ test('unlabelled instrumentals, wrapped lyrics and notes keep complete units on 
   const raw = expected.join('\n\n');
   page.on('dialog', (d) => d.accept());
   await page.goto('/');
+  await useSourceOnly(page);
   await page.getByTestId('video-input').setInputFiles(path.resolve('tests/fixtures/source.webm'));
   await expect(page.getByText('Video opened.', { exact: false })).toBeVisible();
   await page.getByLabel('Lyrics with chords').fill(raw);

@@ -1,3 +1,4 @@
+import { useSourceOnly } from './source-only';
 import { expect, test, type Page, type Locator } from '@playwright/test';
 import { readFile, writeFile } from 'node:fs/promises';
 import { execFileSync } from 'node:child_process';
@@ -9,6 +10,7 @@ async function openTiming(
   text = 'C G\nFirst words\nAm Em\nMore words\n\nF C\nSecond block\nDm G\nNext words\n\nAm Em\nLast words\nF C\nFinal words',
 ) {
   await page.goto('/');
+  await useSourceOnly(page);
   await page.getByTestId('video-input').setInputFiles(fixture);
   await expect(page.getByText('Video opened.', { exact: false })).toBeVisible();
   await page.getByLabel('Lyrics with chords').fill(text);
@@ -189,6 +191,7 @@ test('continuous field typing still autosaves and undoes as one edit', async ({ 
     };
   });
   await page.goto('/');
+  await useSourceOnly(page);
   const name = page.getByLabel('Project name', { exact: true });
   await name.fill('A new session');
   await name.pressSequentially(' with more words');
@@ -201,6 +204,7 @@ test('continuous field typing still autosaves and undoes as one edit', async ({ 
 
 test('an older queued write never marks a newer revision saved', async ({ page }) => {
   await page.goto('/');
+  await useSourceOnly(page);
   await expect(page.getByText('Saved on this device', { exact: true })).toBeVisible();
   await page.evaluate(() => {
     const host = window as unknown as {

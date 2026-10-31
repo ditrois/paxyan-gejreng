@@ -77,6 +77,7 @@ describe('non-destructive output time mapping', () => {
   it('applies fades on the edited output timeline', () => {
     const p = newProject();
     p.clips = clips;
+    p.intro.enabled = false; // This case measures the source-only audio envelope.
     p.audio = { muted: false, volume: 0.8, fadeIn: 2, fadeOut: 2 };
     expect(gainAt(p, 1)).toBeCloseTo(0.4);
     expect(gainAt(p, 13)).toBeCloseTo(0.4);

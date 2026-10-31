@@ -1629,10 +1629,10 @@ export default function App() {
                     Add a {INTRO_SECONDS}-second intro
                   </label>
                   <p className="muted small">
-                    Song title, artist and “Tutorial Chord Gitar” over a still from your original
-                    video. Videos under 40 seconds use the middle frame; longer videos use 00:20.
-                    The intro is silent. Save the same design as a 1280 × 720 PNG for your
-                    thumbnail.
+                    Included by default for new projects. Song title, artist and “Tutorial Chord
+                    Gitar” over a still from your original video. Videos under 40 seconds use the
+                    middle frame; longer videos use 00:20. The intro is silent. Save the same design
+                    as a 1280 × 720 PNG for your thumbnail.
                   </p>
                   {p.source && p.source.duration < 40 && (
                     <p className="muted small">

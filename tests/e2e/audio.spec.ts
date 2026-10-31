@@ -1,3 +1,4 @@
+import { useSourceOnly } from './source-only';
 import { expect, test } from '@playwright/test';
 import { readFile, writeFile } from 'node:fs/promises';
 import { execFileSync } from 'node:child_process';
@@ -12,6 +13,7 @@ test('44.1 kHz AAC source exports at 48 kHz with gain and fades on the output ti
   );
   const source = path.resolve('tests/fixtures/source-44100.mp4');
   await page.goto('/');
+  await useSourceOnly(page);
   await page.getByTestId('video-input').setInputFiles(source);
   await expect(page.getByText('Video opened.', { exact: false })).toBeVisible();
   const save = page.waitForEvent('download');
@@ -76,6 +78,7 @@ test('native H.264 exports a finalized progressive MP4 when that encoder is avai
     Object.defineProperty(window, 'showSaveFilePicker', { value: undefined }),
   );
   await page.goto('/');
+  await useSourceOnly(page);
   await page
     .getByTestId('video-input')
     .setInputFiles(path.resolve('tests/fixtures/source-rotated.mp4'));

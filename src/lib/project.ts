@@ -142,7 +142,7 @@ export function newProject(): Project {
     name: 'Untitled session',
     revision: 0,
     song: { title: '', artist: '', key: '', capo: 0, show: true },
-    intro: { enabled: false },
+    intro: { enabled: true },
     source: null,
     lyrics: '',
     subtitleMode: 'text',

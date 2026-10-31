@@ -1,3 +1,4 @@
+import { useSourceOnly } from './source-only';
 import { expect, test } from '@playwright/test';
 import { readFile } from 'node:fs/promises';
 import { execFileSync } from 'node:child_process';
@@ -24,6 +25,7 @@ test('local import, cue correction, edits, JSON round-trip and offline video exp
   });
   await page.setViewportSize({ width: 1440, height: 1024 });
   await page.goto('/');
+  await useSourceOnly(page);
   await expect(page.getByRole('heading', { name: 'Make every chord count.' })).toBeVisible();
   await page.evaluate(async () => {
     await navigator.serviceWorker.ready;
@@ -115,6 +117,7 @@ test('local import, cue correction, edits, JSON round-trip and offline video exp
 
 test('rejects malformed projects without losing the current session', async ({ page }) => {
   await page.goto('/');
+  await useSourceOnly(page);
   await page.getByTestId('project-input').setInputFiles({
     name: 'bad.json',
     mimeType: 'application/json',
@@ -131,6 +134,7 @@ test('cancels an export, retries locally and preserves a muted audio track', asy
     Object.defineProperty(window, 'showSaveFilePicker', { value: undefined }),
   );
   await page.goto('/');
+  await useSourceOnly(page);
   await page.getByTestId('video-input').setInputFiles(source);
   await expect(page.getByText('Video opened.', { exact: false })).toBeVisible();
   await page.getByRole('tab', { name: 'Video', exact: true }).click();
@@ -167,6 +171,7 @@ test('cancels an export, retries locally and preserves a muted audio track', asy
 
 test('detects a stale concurrent-tab recovery write', async ({ page, context }) => {
   await page.goto('/');
+  await useSourceOnly(page);
   await expect(page.getByText('Saved on this device', { exact: true })).toBeVisible();
   const second = await context.newPage();
   await second.goto('/');
@@ -192,6 +197,7 @@ test('writes a finalized export to a structured-cloned file handle', async ({ pa
     });
   });
   await page.goto('/');
+  await useSourceOnly(page);
   await page.getByTestId('video-input').setInputFiles(source);
   await expect(page.getByText('Video opened.', { exact: false })).toBeVisible();
   await page.getByRole('button', { name: 'Export video', exact: true }).click();
