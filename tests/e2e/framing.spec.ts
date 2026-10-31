@@ -1,3 +1,4 @@
+import { useSourceOnly } from './source-only';
 import { expect, test, type Page } from '@playwright/test';
 import { readFile } from 'node:fs/promises';
 import { execFileSync } from 'node:child_process';
@@ -19,6 +20,7 @@ for (const rotated of [false, true])
       Object.defineProperty(window, 'showSaveFilePicker', { value: undefined }),
     );
     await page.goto('/');
+    await useSourceOnly(page);
     await page
       .getByTestId('video-input')
       .setInputFiles(path.resolve(`tests/fixtures/source${rotated ? '-rotated.mp4' : '.webm'}`));

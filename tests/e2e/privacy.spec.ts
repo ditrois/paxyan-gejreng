@@ -1,3 +1,4 @@
+import { useSourceOnly } from './source-only';
 import { expect, test } from '@playwright/test';
 import { readFile, writeFile } from 'node:fs/promises';
 import path from 'node:path';
@@ -20,6 +21,7 @@ test('untrusted lyric markup stays text; unknown versions preserve the project',
     Object.defineProperty(window, 'showSaveFilePicker', { value: undefined });
   });
   await page.goto('/');
+  await useSourceOnly(page);
   await page.getByTestId('video-input').setInputFiles(path.resolve('tests/fixtures/source.webm'));
   await expect(page.getByText('Video opened.', { exact: false })).toBeVisible();
   const text =
@@ -48,6 +50,7 @@ test('all worker shell assets are cached before offline use with no timing-model
   page,
 }) => {
   await page.goto('/');
+  await useSourceOnly(page);
   await page.evaluate(async () => {
     await navigator.serviceWorker.ready;
   });
@@ -90,6 +93,7 @@ test('previously aligned projects retain their times and export after manual cor
     Object.defineProperty(window, 'showSaveFilePicker', { value: undefined });
   });
   await page.goto('/');
+  await useSourceOnly(page);
   await expect(page.getByRole('button', { name: 'Auto-sync', exact: true })).toHaveCount(0);
   await page.getByTestId('video-input').setInputFiles(path.resolve('tests/fixtures/source.webm'));
   await expect(page.getByText('Video opened.', { exact: false })).toBeVisible();

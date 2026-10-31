@@ -1,3 +1,4 @@
+import { useSourceOnly } from './source-only';
 import { expect, test, type Locator, type Page } from '@playwright/test';
 import { readFile } from 'node:fs/promises';
 import { execFileSync } from 'node:child_process';
@@ -7,6 +8,7 @@ const source = path.resolve('tests/fixtures/source.webm');
 const vfr = path.resolve('tests/fixtures/source-vfr.webm');
 async function open(page: Page, file = source) {
   await page.goto('/');
+  await useSourceOnly(page);
   await page.getByTestId('video-input').setInputFiles(file);
   await expect(page.getByText('Video opened.', { exact: false })).toBeVisible();
 }

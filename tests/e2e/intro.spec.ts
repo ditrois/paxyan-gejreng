@@ -105,6 +105,10 @@ for (const { sampleRate, seconds, capture } of [
     const raw = 'C G\nFirst lyric\nAm F\nSecond lyric';
     await page.getByLabel('Lyrics with chords').fill(raw);
     await page.getByRole('button', { name: 'Apply lyrics', exact: true }).click();
+    await page.getByRole('tab', { name: 'Style', exact: true }).click();
+    await expect(page.getByLabel('Add 3-second intro', { exact: true })).toBeChecked();
+    // Explicit opt-out still supports history; configure re-enables the card.
+    await page.getByLabel('Add 3-second intro', { exact: true }).uncheck();
     await configure(page);
     await page.getByRole('button', { name: 'Undo', exact: true }).click();
     await expect(page.getByLabel('Add 3-second intro', { exact: true })).not.toBeChecked();
@@ -263,7 +267,7 @@ test('short rotated sources use the middle frame and title/artist are required f
     .setInputFiles(path.resolve('tests/fixtures/source-rotated.mp4'));
   await expect(page.getByText('Video opened.', { exact: false })).toBeVisible();
   await page.getByRole('tab', { name: 'Style', exact: true }).click();
-  await page.getByLabel('Add 3-second intro', { exact: true }).check();
+  await expect(page.getByLabel('Add 3-second intro', { exact: true })).toBeChecked();
   await expect(page.getByText('This video is under 40 seconds.', { exact: false })).toBeVisible();
   await expect
     .poll(() =>
@@ -296,7 +300,7 @@ test('thumbnail PNG matches the intro preview offline and stays landscape for po
   ).toBeDisabled();
   await page.getByLabel('Song title', { exact: true }).fill('Dagang Kopi Jegeg');
   await page.getByLabel('Song artist', { exact: true }).fill('Lolot');
-  await page.getByLabel('Add 3-second intro', { exact: true }).check();
+  await expect(page.getByLabel('Add 3-second intro', { exact: true })).toBeChecked();
   await expect(page.getByRole('button', { name: 'Save thumbnail PNG', exact: true })).toBeEnabled();
   await page.evaluate(
     () =>
@@ -342,5 +346,26 @@ test('thumbnail PNG matches the intro preview offline and stays landscape for po
     { maxBuffer: 8 * 1024 ** 2 },
   );
   expect(createHash('sha256').update(secondPixels).digest('hex')).toBe(expected);
+  await expect(page.getByLabel('Add 3-second intro', { exact: true })).not.toBeChecked();
+});
+
+test('new sessions include the intro even after saving and recovering an explicit opt-out', async ({
+  page,
+}, info) => {
+  page.on('dialog', (d) => d.accept());
+  await page.goto('/');
+  await page.getByRole('tab', { name: 'Style', exact: true }).click();
+  await expect(page.getByLabel('Add 3-second intro', { exact: true })).toBeChecked();
+  await page.getByLabel('Add 3-second intro', { exact: true }).uncheck();
+  const file = info.outputPath('intro-disabled.json');
+  expect((await save(page, file)).intro.enabled).toBe(false);
+  await expect(page.getByText('Saved on this device', { exact: true })).toBeVisible();
+  await page.reload();
+  await page.getByRole('tab', { name: 'Style', exact: true }).click();
+  await expect(page.getByLabel('Add 3-second intro', { exact: true })).not.toBeChecked();
+  await page.getByRole('button', { name: 'New session', exact: true }).click();
+  await expect(page.getByLabel('Add 3-second intro', { exact: true })).toBeChecked();
+  await page.getByTestId('project-input').setInputFiles(file);
+  await expect(page.getByText('Project opened.', { exact: false })).toBeVisible();
   await expect(page.getByLabel('Add 3-second intro', { exact: true })).not.toBeChecked();
 });

@@ -1,3 +1,4 @@
+import { useSourceOnly } from './source-only';
 import { expect, test, type Page } from '@playwright/test';
 import { readFile } from 'node:fs/promises';
 import path from 'node:path';
@@ -16,6 +17,7 @@ async function save(page: Page, filename: string) {
 }
 async function oldProject(page: Page, filename: string) {
   await page.goto('/');
+  await useSourceOnly(page);
   await page.getByTestId('video-input').setInputFiles(source);
   await expect(page.getByText('Video opened.', { exact: false })).toBeVisible();
   const old = await save(page, filename);
@@ -37,6 +39,7 @@ test('original spacing survives direct apply, JSON, recovery and reopen without 
     'F#m\nSing this line\nA\tF#m\nKembali ke reff\n';
   page.on('dialog', (d) => d.accept());
   await page.goto('/');
+  await useSourceOnly(page);
   await page.getByTestId('video-input').setInputFiles(source);
   await expect(page.getByText('Video opened.', { exact: false })).toBeVisible();
   const text = page.getByLabel('Lyrics with chords');
@@ -180,6 +183,7 @@ test('wide text warns and fonts remain available for offline export', async ({ p
     Object.defineProperty(window, 'showSaveFilePicker', { value: undefined }),
   );
   await page.goto('/');
+  await useSourceOnly(page);
   await page
     .getByTestId('video-input')
     .setInputFiles(path.resolve('tests/fixtures/source-rotated.mp4'));

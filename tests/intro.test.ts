@@ -15,15 +15,17 @@ describe('tutorial intro contract', () => {
     const { intro, ...p } = newProject();
     const { artist, ...song } = p.song;
     const migrated = projectSchema.parse({ ...p, song });
-    expect(migrated.intro).toEqual(intro);
+    expect(intro.enabled).toBe(true);
+    expect(migrated.intro).toEqual({ enabled: false });
+    for (const enabled of [false, true])
+      expect(projectSchema.parse({ ...p, intro: { enabled } }).intro.enabled).toBe(enabled);
     expect(migrated.song.artist).toBe(artist);
     expect(introDuration(migrated)).toBe(0);
     migrated.intro.enabled = true;
     expect(outputDuration(migrated)).toBe(0);
   });
-  it('adds three output seconds across reordered/repeated clips and shifts fades without touching sources', () => {
+  it('includes three output seconds by default across reordered/repeated clips without touching sources', () => {
     const p = newProject();
-    p.intro.enabled = true;
     p.clips = [
       { id: 'later', start: 2, end: 3 },
       { id: 'first', start: 0, end: 1 },
