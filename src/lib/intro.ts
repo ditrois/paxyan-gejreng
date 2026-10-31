@@ -20,7 +20,7 @@ export function introLayout(p: Project, w: number, h: number, measure: Measure) 
   const scale = h > w ? w / 720 : h / 720;
   const x = w * 0.065;
   const width = w * (h > w ? 0.87 : 0.79);
-  const gutter = 48 * scale;
+  const gutter = 64 * scale;
   const wrap = (text: string, size: number, weight: number, limit: number) => {
     const result: string[] = [];
     let line = '';
@@ -47,14 +47,16 @@ export function introLayout(p: Project, w: number, h: number, measure: Measure) 
     if (line) result.push(line);
     return result;
   };
-  const labelSize = 25 * scale;
-  const badgeHeight = 52 * scale;
+  const labelSize = 64 * scale;
+  const labelPadding = { x: 28 * scale, y: 14 * scale };
+  const label = wrap('Tutorial Chord Guitar', labelSize, 900, width - labelPadding.x * 2);
+  const badgeHeight = label.length * labelSize * 1.2 + labelPadding.y * 2;
   const gap = 26 * scale;
   const build = (factor: number) => {
     const titleSize = 112 * scale * factor;
-    const artistSize = 44 * scale * factor;
+    const artistSize = 96 * scale * factor;
     const title = wrap(p.song.title, titleSize, 900, width);
-    const artist = wrap(p.song.artist, artistSize, 700, width - gutter);
+    const artist = wrap(p.song.artist, artistSize, 900, width - gutter);
     const titleHeight = title.length * titleSize * 1.12;
     const artistHeight = artist.length * artistSize * 1.3;
     const height = badgeHeight + gap + titleHeight + gap + artistHeight;
@@ -78,20 +80,18 @@ export function introLayout(p: Project, w: number, h: number, measure: Measure) 
   const badge = {
     x,
     y: top,
-    width: measure('Tutorial Chord Gitar', labelSize, 700) + 44 * scale,
+    width: Math.max(...label.map((text) => measure(text, labelSize, 900))) + labelPadding.x * 2,
     height: badgeHeight,
   };
-  const rows: Row[] = [
-    {
-      role: 'label',
-      text: 'Tutorial Chord Gitar',
-      size: labelSize,
-      weight: 700,
-      color: '#15200d',
-      x: x + 22 * scale,
-      y: top + badgeHeight / 2 + labelSize * 0.36,
-    },
-  ];
+  const rows: Row[] = label.map((text, i) => ({
+    role: 'label',
+    text,
+    size: labelSize,
+    weight: 900,
+    color: '#15200d',
+    x: x + labelPadding.x,
+    y: top + labelPadding.y + labelSize * (0.96 + i * 1.2),
+  }));
   const titleTop = top + badgeHeight + gap;
   fitted.title.forEach((text, i) =>
     rows.push({
@@ -110,7 +110,7 @@ export function introLayout(p: Project, w: number, h: number, measure: Measure) 
       role: 'artist',
       text,
       size: fitted.artistSize,
-      weight: 700,
+      weight: 900,
       color: '#d7f78b',
       x: x + gutter,
       y: artistTop + fitted.artistSize * (0.96 + i * 1.3),
@@ -119,7 +119,7 @@ export function introLayout(p: Project, w: number, h: number, measure: Measure) 
   return {
     rows,
     badge,
-    accent: { x, y: artistTop + fitted.artistSize * 0.52, width: 28 * scale, height: 4 * scale },
+    accent: { x, y: artistTop + fitted.artistSize * 0.52, width: 36 * scale, height: 6 * scale },
     scale,
   };
 }

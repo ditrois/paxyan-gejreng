@@ -30,11 +30,11 @@ export function EditorHelp() {
       </p>
       <h3>Intro and thumbnail</h3>
       <p>
-        In Style, enter the song title and artist to create a bold title card over a frame from your
-        video. New projects include the three-second intro by default; turn it off in Style if
-        needed. Save thumbnail PNG downloads the same design as a 1280×720 image, even for portrait
-        videos or when the intro is off. Videos under 40 seconds use their midpoint frame; longer
-        sources use 00:20.
+        In Style, enter the song title and artist to create a title card with a large, extra-bold
+        tutorial caption and artist credit over a frame from your video. New projects include the
+        three-second intro by default; turn it off in Style if needed. Save thumbnail PNG downloads
+        the same design as a 1280×720 image, even for portrait videos or when the intro is off.
+        Videos under 40 seconds use their midpoint frame; longer sources use 00:20.
       </p>
       <h3>Video and audio</h3>
       <p>

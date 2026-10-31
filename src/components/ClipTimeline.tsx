@@ -474,7 +474,7 @@ export function ClipTimeline({
                   }}
                 >
                   <strong>Intro · {INTRO_SECONDS}s</strong>
-                  <small>Song title · artist · Tutorial Chord Gitar</small>
+                  <small>Song title · artist · Tutorial Chord Guitar</small>
                 </button>
               )}
               <Waveform
