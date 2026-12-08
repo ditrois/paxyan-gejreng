@@ -22,3 +22,5 @@ manual/scheduled events. A local routing pass is not proof of application tests,
 production activation, successful business automation or physical device checks;
 record the actual GitHub job and deployment result separately. Do not dispatch
 state-changing manual workflows merely to test their runner routing.
+
+Browser export checks must wait for the single real encoder to finalize before asserting its completion toast. Keep the whole-test deadline, one-worker assertion and nonempty destination-file check; do not equate encoder duration with a five-second toast-rendering deadline.

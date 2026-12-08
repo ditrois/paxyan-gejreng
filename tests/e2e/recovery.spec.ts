@@ -328,6 +328,13 @@ test('a double-click during destination selection starts one encoder only', asyn
   await page.getByRole('button', { name: 'Export WEBM', exact: true }).dblclick();
   expect(await page.evaluate(() => (window as unknown as Host).pickerCalls)).toBe(1);
   await page.evaluate(() => (window as unknown as Host).releasePicker!());
+  // Wait for the real encoder to finish; its duration is not a toast-rendering SLA.
+  await page.waitForFunction(() => {
+    const encoders = (window as unknown as Host).workers.filter(
+      (w) => w.request?.kind === 'export',
+    );
+    return encoders.length === 1 && encoders[0].dead === true;
+  });
   await expect(
     page.getByText('Video exported to your chosen file.', { exact: true }),
   ).toBeVisible();
@@ -336,6 +343,12 @@ test('a double-click during destination selection starts one encoder only', asyn
       () => (window as unknown as Host).workers.filter((w) => w.request?.kind === 'export').length,
     ),
   ).toBe(1);
+  expect(
+    await page.evaluate(async () => {
+      const root = await navigator.storage.getDirectory();
+      return (await (await root.getFileHandle('double-output.webm')).getFile()).size;
+    }),
+  ).toBeGreaterThan(0);
 });
 
 test('denied recovery storage still supports a portable JSON backup', async ({ page }, info) => {
