@@ -1,0 +1,11 @@
+{
+  "repository": "ditrois/youtube-chrod-gitar",
+  "branch": "main",
+  "jobs": [
+    {
+      "path": ".github/workflows/checks.yml",
+      "job": "verify",
+      "runner": "ditrois-ci-ovh"
+    }
+  ]
+}
